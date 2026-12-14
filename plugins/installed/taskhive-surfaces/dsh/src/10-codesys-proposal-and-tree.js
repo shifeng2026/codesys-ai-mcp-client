@@ -681,6 +681,44 @@
       }
       return out
     }
+    // 数组元素（声明里 `arr : ARRAY[...] OF <scalar>`）也要能读值：实现区里出现的
+    // `arr[168]` 这类常量下标就是用户真正想看的“寄存器值”。只扫描实现区/声明区里
+    // 实际出现的下标，不枚举整个数组 —— 否则一个 200 元素数组会把在线命令队列占满。
+    // 下标只认十进制整数；`arr[i]` 这种运行期下标无法静态构造表达式，跳过。
+    const CODESYS_MONITOR_ARRAY_DECL = /^([A-Za-z_][A-Za-z0-9_]*)\s*(?:AT\s+%[A-Za-z0-9.*]+\s*)?:\s*ARRAY\s*\[[^\]]*\]\s*OF\s+([A-Za-z_][A-Za-z0-9_.]*)/i
+    function codesysMonitorArrayExpressions(declaration, implementation, extraDeclarations = []) {
+      const arrays = new Map()
+      const collect = (text) => {
+        for (const line of String(text || '').split('\n')) {
+          const cleaned = String(line).replace(/\(\*.*?\*\)/g, ' ').trim()
+          const match = cleaned.match(CODESYS_MONITOR_ARRAY_DECL)
+          if (match && !arrays.has(match[1].toLowerCase())) arrays.set(match[1].toLowerCase(), match[1])
+        }
+      }
+      // 数组可能在别的对象里（最常见：GVL 里声明、POU 实现区里使用）。
+      collect(declaration)
+      for (const item of Array.isArray(extraDeclarations) ? extraDeclarations : []) collect(item)
+      if (!arrays.size) return []
+      const out = []
+      const seen = new Set()
+      const scan = (text) => {
+        const source = String(text || '')
+        const regex = /([A-Za-z_][A-Za-z0-9_]*)\s*\[\s*(\d+)\s*\]/g
+        let match = regex.exec(source)
+        while (match && out.length < 80) {
+          const name = arrays.get(match[1].toLowerCase())
+          if (name) {
+            const expression = `${name}[${match[2]}]`
+            const key = expression.toLowerCase()
+            if (!seen.has(key)) { seen.add(key); out.push(expression) }
+          }
+          match = regex.exec(source)
+        }
+      }
+      scan(declaration)
+      scan(implementation)
+      return out
+    }
     // ── 稳定槽（在线值就地显示的**版面**下限，与值本身无关）────────────────────────
     //
     // 用户报障原文：「现在在线值看不出来，应该和原生ide一样有背景色，而且在线值是不是刷新
@@ -791,7 +829,7 @@
     //   · 面板真的读到过这个成员就显示这个成员的值（`fbMove6DOF.Done TRUE`），读不到就 `—`；
     //   · 老规矩保留：`x` 不命中 `struct.x`（整条 `struct.x` 才是一个 token），注释里的名字
     //     先被抹成空格，所以注释里的路径不是变量。
-    const CODESYS_INLINE_IDENTIFIER = /[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*/g
+    const CODESYS_INLINE_IDENTIFIER = /[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*(?:\[\d+\])?/g
     function codesysInlineValueSegments(line, resolve) {
       const text = String(line ?? '')
       if (!text || typeof resolve !== 'function') return [{ text }]

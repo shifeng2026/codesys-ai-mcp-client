@@ -2,15 +2,16 @@ const fs = require('fs');
 const path = require('path');
 const { readJson, writeJson } = require('./atomic-json');
 
+// Three built-in repositories only. `models`, `workspaces` and `profiles` were
+// runtime directories, not repositories, and only made the settings page noisy.
 const DEFAULTS = Object.freeze([
-  ['program', '程序本体', 'program', '.'],
-  ['plugins', '插件目录', 'app', 'plugins'],
-  ['models', '模型目录', 'app', 'models'],
-  ['knowledge', '知识库目录', 'app', 'knowledge'],
-  ['videoModels', '视频模型', 'app', 'video-models'],
-  ['workspaces', '工作区', 'app', 'workspaces'],
-  ['profiles', '配置目录', 'app', 'profiles'],
+  ['program', '程序仓库', 'program', '.'],
+  ['plugins', '插件仓库', 'app', 'plugins'],
+  ['knowledge', '知识库仓库', 'app', 'knowledge'],
 ]);
+const BUILTIN_IDS = Object.freeze(DEFAULTS.map(([id]) => id));
+const STORE_VERSION = 3;
+const RETIRED_BUILTIN_IDS = Object.freeze(['models', 'workspaces', 'profiles']);
 
 function validGitUrl(value) {
   const text = String(value || '').trim();
@@ -35,7 +36,7 @@ class DirectoryStore {
 
   defaults() {
     return {
-      version: 2,
+      version: STORE_VERSION,
       entries: DEFAULTS.map(([id, name, portableScope, relativePath]) => ({
         id,
         name,
@@ -49,24 +50,71 @@ class DirectoryStore {
     };
   }
 
+  normalizeEntry(entry, defaultsById) {
+    if (!entry || typeof entry !== 'object') return null;
+    const id = String(entry.id || '').trim();
+    if (!id) return null;
+    const builtin = entry.builtin === true && defaultsById.has(id) && !RETIRED_BUILTIN_IDS.includes(id);
+    const fallback = builtin ? defaultsById.get(id) : null;
+    const portable = builtin && entry.portable === true ? true : entry.portable === true && !builtin;
+    const out = {
+      ...(fallback || {}),
+      ...entry,
+      id,
+      builtin,
+      name: String((builtin && fallback?.name) || entry.name || fallback?.name || id).trim().slice(0, 80),
+      gitUrl: String(entry.gitUrl || fallback?.gitUrl || '').trim(),
+      portable,
+    };
+    if (!out.path || !path.isAbsolute(String(out.path))) {
+      if (fallback) out.path = fallback.path;
+      else return null;
+    } else {
+      out.path = path.resolve(String(out.path));
+    }
+    if (out.portable) {
+      if (!out.portableScope || !out.relativePath) {
+        out.portable = false;
+        delete out.portableScope;
+        delete out.relativePath;
+      } else {
+        out.path = this.portablePath(out.portableScope, out.relativePath);
+      }
+    } else {
+      delete out.portableScope;
+      delete out.relativePath;
+    }
+    return out;
+  }
+
   normalizePortable(value) {
     if (!value || !Array.isArray(value.entries)) return this.defaults();
-    if (Number(value.version || 1) < 2) {
-      const defaults = new Map(this.defaults().entries.map((entry) => [entry.id, entry]));
-      return {
-        version: 2,
-        entries: value.entries.map((entry) => entry.builtin === true && defaults.has(entry.id)
-          ? { ...entry, ...defaults.get(entry.id), name: entry.name || defaults.get(entry.id).name, gitUrl: entry.gitUrl || '' }
-          : entry),
-      };
+    const defaults = new Map(this.defaults().entries.map((entry) => [entry.id, entry]));
+    const seen = new Set();
+    const entries = [];
+    for (const raw of value.entries) {
+      if (raw?.id === 'videoModels') continue;
+      if (raw?.builtin === true && RETIRED_BUILTIN_IDS.includes(String(raw.id))) continue;
+      const entry = this.normalizeEntry(raw, defaults);
+      if (!entry || seen.has(entry.id)) continue;
+      seen.add(entry.id);
+      entries.push(entry);
     }
-    return {
-      ...value,
-      version: 2,
-      entries: value.entries.map((entry) => entry.portable === true
-        ? { ...entry, path: this.portablePath(entry.portableScope, entry.relativePath) }
-        : entry),
-    };
+    // A removed built-in may still be missing from an older file; recreate it.
+    for (const id of BUILTIN_IDS) {
+      if (seen.has(id)) continue;
+      const entry = defaults.get(id);
+      if (entry) entries.push(entry);
+    }
+    entries.sort((left, right) => {
+      const leftIndex = BUILTIN_IDS.indexOf(left.id);
+      const rightIndex = BUILTIN_IDS.indexOf(right.id);
+      if (leftIndex >= 0 && rightIndex >= 0) return leftIndex - rightIndex;
+      if (leftIndex >= 0) return -1;
+      if (rightIndex >= 0) return 1;
+      return left.name.localeCompare(right.name, 'zh-CN');
+    });
+    return { version: STORE_VERSION, entries };
   }
 
   // A missing file falls back to the defaults (first run); a damaged file is
@@ -105,6 +153,7 @@ class DirectoryStore {
     if (normalized.id !== priorId && state.entries.some((entry) => entry.id === normalized.id)) throw new Error('目录 ID 已存在');
     const index = state.entries.findIndex((entry) => entry.id === priorId);
     const prior = index >= 0 ? state.entries[index] : null;
+    if (prior?.builtin === true && normalized.id !== prior.id) throw new Error('内置仓库的 ID 不可修改');
     const pathChanged = prior && path.resolve(prior.path).toLowerCase() !== normalized.path.toLowerCase();
     const entry = {
       ...(prior || {}),
@@ -123,18 +172,24 @@ class DirectoryStore {
   }
 
   remove(id) {
+    const key = String(id || '');
+    if (BUILTIN_IDS.includes(key)) throw new Error('内置仓库不可删除');
     const state = this.read();
-    const index = state.entries.findIndex((entry) => entry.id === String(id));
+    const index = state.entries.findIndex((entry) => entry.id === key);
     if (index < 0) throw new Error('目录项不存在');
     state.entries.splice(index, 1);
     this.write(state);
     return this.read();
   }
 
+  // Reset only the three built-ins; user-added extension repositories survive.
   restore() {
-    this.write(this.defaults());
+    const current = this.read();
+    const defaults = this.defaults();
+    const custom = current.entries.filter((entry) => entry.builtin !== true);
+    this.write({ version: STORE_VERSION, entries: [...defaults.entries, ...custom] });
     return this.read();
   }
 }
 
-module.exports = { DirectoryStore, DEFAULTS, validGitUrl };
+module.exports = { DirectoryStore, DEFAULTS, BUILTIN_IDS, RETIRED_BUILTIN_IDS, STORE_VERSION, validGitUrl };

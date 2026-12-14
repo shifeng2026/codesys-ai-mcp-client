@@ -360,8 +360,10 @@ async function main () {
       'AND an actionable next step (the user was told nothing and could do nothing)')
     assert(notLoggedInState.loginVisibility && notLoggedInState.loginVisibility.length > 20,
       'AND the line that explains why the login state cannot be read')
+    assert(notLoggedInState.nextStep.includes('登录'),
+      'the first step that logs the application in is the panel login button (Keep login)')
     assert(notLoggedInState.nextStep.includes('下载'),
-      'the only step that can actually log the application in is the panel download button')
+      'download must still be named for the “push this project to the device” case')
     assert(!notLoggedInState.nextStep.includes('扫描设备'),
       'it must not send the operator back to a step they already completed (scan/login is what produced this exact frame)')
     assert(notLoggedInState.loginVisibility.includes('不等于'),

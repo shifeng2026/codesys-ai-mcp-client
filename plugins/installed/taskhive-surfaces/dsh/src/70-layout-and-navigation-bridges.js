@@ -37,46 +37,6 @@
       return () => observer.disconnect()
     }
 
-    function LeftSurfaceActions({ wide }) {
-      const [, refresh] = React.useState(0)
-      const navRef = React.useRef(null)
-      const showLabels = wide !== false
-      const leftEntries = entries.filter((entry) => entry.placement === 'left')
-      if (!leftEntries.length) return null
-      return h('nav', {
-        ref: navRef,
-        'data-taskhive-sidebar-plugins': 'active',
-        'data-plugin-labels-visible': showLabels ? 'true' : 'false',
-        'aria-label': 'TaskHive 插件',
-        style: { display: 'grid', width: showLabels ? '180px' : '31px', minWidth: showLabels ? '180px' : '31px', maxWidth: 'min(220px, 100%)', gap: '4px', padding: '6px 0', overflow: 'visible', zIndex: 2 }
-      }, leftEntries.map((entry) => h('button', {
-        key: entry.id,
-        type: 'button',
-        title: entry.title,
-        'data-sidebar-plugin-id': entry.pluginId || entry.id,
-        draggable: true,
-        onDragStart: (event) => { event.dataTransfer?.setData('text/plain', entry.pluginId || entry.id) },
-        onDragOver: (event) => event.preventDefault(),
-        onDrop: async (event) => {
-          event.preventDefault()
-          const dragged = event.dataTransfer?.getData('text/plain')
-          const target = entry.pluginId || entry.id
-          if (!dragged || dragged === target) return
-          const ordered = [...entries]
-          const from = ordered.findIndex((item) => (item.pluginId || item.id) === dragged)
-          const to = ordered.findIndex((item) => (item.pluginId || item.id) === target)
-          if (from < 0 || to < 0) return
-          const [moved] = ordered.splice(from, 1)
-          ordered.splice(to, 0, moved)
-          entries = ordered
-          await Promise.all(ordered.map((item, index) => window.taskhive?.setPluginOrder?.({ id: item.pluginId || item.id, order: index })))
-          refresh((value) => value + 1)
-        },
-        onClick: () => openSurface(entry.id),
-        style: { appearance: 'none', border: '0', display: 'flex', alignItems: 'center', gap: showLabels ? '10px' : '0', width: showLabels ? '180px' : '31px', minWidth: 0, minHeight: '42px', marginLeft: '-3px', padding: '6px 9px', borderRadius: '9px', color: 'var(--dsw-alias-label-primary, #17211f)', background: 'transparent', font: 'inherit', cursor: 'pointer', textAlign: 'left', overflow: 'hidden' }
-      }, surfaceIcon(entry.id), h('span', { 'data-plugin-label': entry.pluginId || entry.id, style: { display: showLabels ? 'block' : 'none', flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '13px' } }, entry.title))))
-    }
-
     function installWorkspaceGeometryBridge() {
       let frame = 0
       let pane = null

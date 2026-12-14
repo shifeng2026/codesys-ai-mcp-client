@@ -8,7 +8,6 @@ const { existsSync, readFileSync } = require('node:fs')
 const { join } = require('node:path')
 
 const app = join(__dirname, '..')
-const distill = readFileSync(join(app, 'plugins', 'installed', 'distill', 'lib', 'index.js'), 'utf8')
 const profile = readFileSync(join(app, 'profiles', 'dsh', 'taskhive.patch.yml'), 'utf8')
 const surfaces = readFileSync(join(app, 'plugins', 'installed', 'taskhive-surfaces', 'dsh', 'index.js'), 'utf8')
 const mainSource = readFileSync(join(app, 'app', 'main.js'), 'utf8')
@@ -17,11 +16,6 @@ function expect(condition, message) {
   if (!condition) throw new Error(message)
 }
 
-// ── distill：自动复盘默认关闭（T019）────────────────────────────────────────
-expect(distill.includes('enabled: z.boolean().default(false)'), 'distill must default to disabled')
-expect(distill.includes('enabled: config.enabled ?? false'), 'distill fallback must default to disabled')
-expect(/id: distill\s+name: '@loserfox\/distill'\s+config:\s+enabled: false/.test(profile), 'profile must explicitly disable distill')
-
 // ── 记忆系统已整体移除（T135 / INV-3）───────────────────────────────────────
 expect(!existsSync(join(app, 'plugins', 'installed', 'dsh-mnemon')), 'the memory plugin must stay removed')
 expect(!/dsh-mnemon/.test(profile), 'the shipped patch must not insert the removed memory plugin')
@@ -29,7 +23,7 @@ expect(!/better-sidebar/.test(profile), 'the shipped patch must not insert the r
 
 // ── "沿用插件自己声明的 insert 配置"这一机制必须保留 ─────────────────────────
 expect(mainSource.includes('const declaredInsertConfig = (packageDir) =>'), 'the generated patch must read each plugin declared insert config')
-expect(mainSource.includes("const config = item.packageName === '@loserfox/distill' ? ['        enabled: false'] : declaredInsertConfig(item.dir)"), 'the insert row must merge the declared config instead of emitting it only for distill')
+expect(mainSource.includes('const config = declaredInsertConfig(item.dir);'), 'the insert row must merge the plugin declared config')
 expect(mainSource.includes('const block = config.length ? `\\n      config:\\n${config.join(\'\\n\')}` : \'\''), 'the declared config must be written into the insert block')
 
 // ── 对话知识自动入库仍然关闭（真正写 cards.json 的是外壳 repositories/manager.js）──

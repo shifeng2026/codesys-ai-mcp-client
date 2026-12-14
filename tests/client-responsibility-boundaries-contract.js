@@ -43,7 +43,7 @@ function slice(name) {
 const groups = {
   layout: ['installWorkspaceGeometryBridge'],
   workbench: ['CodesysWorkbench', 'SessionRecordsPanel', 'codesysWorkbenchApi', 'sessionRecordsApi', 'publishCodesysWorkbenchMirror'],
-  skin: ['installTaskHiveSkin', 'surfaceIcon', 'iconPaths', 'WebModelSelect', 'DirectorySettingsItem', 'ModelCatalogSection', 'PluginInventoryTab'],
+  skin: ['installTaskHiveSkin', 'surfaceIcon', 'iconPaths', 'DirectorySettingsItem', 'PluginInventoryTab'],
   online: ['codesysOnlineErrorMessage', 'showCodesysOnlineDangerDialog'],
   bridges: ['installNativeNavigationBridge', 'installWebLoginCardBridge'],
 };

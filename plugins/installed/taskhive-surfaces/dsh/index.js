@@ -69,7 +69,7 @@ function searchDocuments(query, limit = 8) {
     const matched = terms.filter((term) => lowered.includes(term))
     if (!matched.length) continue
     const index = lowered.indexOf(matched[0])
-    ranked.push({ score: matched.length + (card.status === 'approved' ? 1 : 0), file: `knowledge/cards.json#${card.id}`, snippet: text.slice(Math.max(0, index - 120), index + matched[0].length + 240).replace(/\s+/g, ' ').trim(), status: card.status })
+    ranked.push({ score: matched.length + (card.status === 'approved' ? 1 : 0), file: `knowledge/cards.json#${card.id}`, snippet: text.slice(Math.max(0, index - 120), index + matched[0].length + 240).replace(/\s+/g, ' ').trim(), status: String(card.status || '') })
   }
   const hits = ranked.sort((left, right) => right.score - left.score).slice(0, Math.max(1, Math.min(20, Number(limit) || 8))).map(({ score, ...hit }) => ({ ...hit, matchedTerms: score }))
   return { kind: 'knowledge', query: String(query || ''), hits, scannedFiles: files.length }
@@ -188,12 +188,22 @@ function codesysPluginEnabled() {
   return Boolean(plugin && plugin.state === 'enabled' && plugin.state !== 'uninstalled')
 }
 
+// T230：本进程内**只建一个**引擎。以前每次工具调用都 `new CodesysScriptEngine()`：
+//   · 每次都会起一个自己的常驻 CODESYS worker（6–20 秒 + 约 700 MB），旧实例没人收；
+//   · 新实例的 startOfflineWorker 会把同目录下**其他** runToken 的交换文件删掉 ——
+//     包括同一个引擎进程里另一个实例正在服务的那一份。现场 `worker/d5b1d3a9b3fc`
+//     就是这么被留成孤儿的（另一个实例 b4ee 的 .py/ready/ack 被删，编译结果从那一刻起
+//     永远判"未知"）。引擎本身是有状态的服务（作业锁、worker、缓存），单例才是正确形状，
+//     与 Electron 主进程里的用法一致。
+let sharedCodesysScriptEngine = null
 function codesysScriptEngine() {
+  if (sharedCodesysScriptEngine) return sharedCodesysScriptEngine
   const installedPath = join(root(), 'plugins', 'installed', 'codesys-monitor', 'scriptengine.cjs')
   const sourceFallback = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'codesys-monitor', 'scriptengine.cjs')
   const modulePath = existsSync(installedPath) ? installedPath : sourceFallback
   const { CodesysScriptEngine } = require(modulePath)
-  return new CodesysScriptEngine(root())
+  sharedCodesysScriptEngine = new CodesysScriptEngine(root())
+  return sharedCodesysScriptEngine
 }
 
 // ---------------------------------------------------------------------------
@@ -306,8 +316,8 @@ const CODESYS_ONLINE_SHARED_CONNECTED_NOTE = '另外：设备上可能有别的�
 // 没有任何解释、也没有任何下一步可转达 —— 这正是「对话依然读不到登录状态」的直接来源。
 // 判据改成 **loggedIn**（"能不能读到登录之后才有的东西"），connected 只用来挑哪一条"下一步"。
 const CODESYS_ONLINE_CONNECTED_NOT_LOGGED_IN_REASON = '已连上控制器（connected:true），但应用层还没有登录（loggedIn:false），所以"登录之后才有"的东西（应用状态、在线变量值）现在都读不到。'
-const CODESYS_ONLINE_CONNECTED_NOT_LOGGED_IN_NEXT_STEP = '下一步（都不需要模型自己动手）：① 面板那条状态行里写了应用层登录没成功的确切原因，没有原因时面板的口径是「设备上没有可登录的应用」；② 唯一能把应用真正登录上去的一步是请用户在面板上点「下载」，把当前工程送到设备（会停止设备上正在运行的应用，且不自动重启）；③ 之后再调用本工具 taskhive_codesys_online，就会读到 loggedIn:true、applicationState 与 loginMode，并可传 include:"values" 读在线变量值。注意：面板上的「登录」只建立连接、不传输程序；本工具**只读**，它不连接、不登录、不下载。'
-const CODESYS_ONLINE_CONNECTED_NOT_LOGGED_IN_VISIBILITY = '如实说明：控制器已经连上（connected:true），但我这条只读通路还没有拿到应用层登录，所以读不到登录后的状态（应用状态、在线变量）。这**不等于**你的操作失败：面板上的「登录」本来就只连接、不传输程序，而设备上要先有一个应用才谈得上应用层登录。设备上另有客户端（原生 IDE）连着的话，我也只能看到 sharedConnected 这个弱信号，看不到它的会话。要让我读到登录状态，唯一的一步是在面板上点「下载」。'
+const CODESYS_ONLINE_CONNECTED_NOT_LOGGED_IN_NEXT_STEP = '下一步（都不需要模型自己动手）：① 面板那条状态行里写了应用层登录没成功的确切原因，没有原因时面板的口径是「设备上没有可登录的应用」；② 用户需要在面板上点「登录」建立应用登录（只登录、不传输；登录后在线变量就能读）。如果还要把当前工程送到设备，才需要点「下载」（会停止设备上正在运行的应用，且不自动重启）；③ 之后再调用本工具 taskhive_codesys_online，就会读到 loggedIn:true、applicationState 与 loginMode，并可传 include:"values" 读在线变量值。注意：面板上的「登录」只建立连接、不传输程序；本工具**只读**，它不连接、不登录、不下载。'
+const CODESYS_ONLINE_CONNECTED_NOT_LOGGED_IN_VISIBILITY = '如实说明：控制器已经连上（connected:true），但我这条只读通路还没有拿到应用层登录，所以读不到登录后的状态（应用状态、在线变量）。这**不等于**你的操作失败：面板上的「登录」本来就是只登录、不传输程序，而设备上要先有一个可登录的应用才谈得上应用层登录。设备上另有客户端（原生 IDE）连着的话，我也只能看到 sharedConnected 这个弱信号，看不到它的会话。要让我读到登录状态，先请用户在面板上点「登录」；如果设备上还没有应用、登录不上，再点「下载」把当前工程送上去。'
 
 // 陈旧快照（本轮报障的强线索）：用户会话里两次 taskhive_codesys_online {"include":"state"}
 // 返回的 observedAt 完全相同（2026-10-08T08:13:27.980Z 两次一样）。
@@ -348,7 +358,7 @@ function onlineFreshness(observedAt, ageSeconds) {
 //       不许构造）。
 // 这两种情形给出的"下一步"完全不同，所以这里分成两句话。
 // ---------------------------------------------------------------------------
-const CODESYS_ONLINE_VALUES_NOT_LOGGED_IN_NOTE = '这一次没有在线变量值可给：应用层还没有登录（loggedIn:false），而在线变量的值属于"登录之后才有"的东西，所以现在读不到 —— 这不是读失败，也不是设备没响应。唯一能让应用真正登录上去的一步是请用户在工作台里点「下载」（会停止设备上正在运行的应用，且不自动重启）。下载完成后再调用本工具并传 include:"values"，就会拿到每个变量的值与它的观测时间。'
+const CODESYS_ONLINE_VALUES_NOT_LOGGED_IN_NOTE = '这一次没有在线变量值可给：应用层还没有登录（loggedIn:false），而在线变量的值属于"登录之后才有"的东西，所以现在读不到 —— 这不是读失败，也不是设备没响应。请用户先在工作台里点「登录」（Keep 登录：只登录、不传输程序）；如果设备上还没有可登录的应用、登录不上，再点「下载」把当前工程送上去（会停止设备上正在运行的应用，且不自动重启）。登录完成后再调用本工具并传 include:"values"，就会拿到每个变量的值与它的观测时间。'
 const CODESYS_ONLINE_VALUES_NOT_OBSERVED_NOTE = '这一次没有在线变量值可给，而且**不是**因为没登录：面板那边已经登录了，只是它还没有观测到值。在线变量的读取**随登录自动开始**（登录后默认开启，不需要用户点任何东西 —— 原来那枚「在线值」按钮已按用户要求整段删除；读值沿用面板既有节拍 1.5 秒、读得慢自动退避到最多 6 秒、页面不可见不读）。请在回答里请用户做这一步（不需要你动手，你也不要去读设备）：在工作台的项目树里切到一个 POU，让代码编辑区打开它 —— 读值的清单就来自这个 POU 的声明。几秒后重新调用本工具并传 include:"values"，就会拿到形如 {expression, value} 的列表，每一条都带观测时间（valuesObservedAt）与年龄（valuesAgeSeconds）。提示：形如「名字 : 类型;」的简单声明直接读自己；FB 实例（MC_xxx / TON / CTU…）读它的关键成员，成员读不到会留空而不是编一个值；数组/结构整体读不出来。读数**没有条数上限**（用户要求「上限去除」）：一个 POU 的可监视表达式超过引擎单次读取的上限（120 条）时，面板会**跨节拍分批**轮流转，同一时刻仍然只有一个请求在飞、页面不可见时不读 —— 这时每个值的刷新周期按批数放大（例如 300 条约 3 拍一轮，约 5 秒），但不会有哪一条永远读不到。本工具只读、不轮询：它不会替用户打开 POU，也不会自己去读一次。'
 function onlineValuesNote(wantValues, online, values, loginVisible, connected) {
   if (!wantValues) return ''
@@ -653,6 +663,129 @@ function claimWorkbenchProposals(sessionId) {
   return fresh
 }
 
+// ---------------------------------------------------------------------------
+// 在线动作的「AI 请求 → 工作台人工确认 → 复用既有 IPC 执行」通道。
+//
+// 为什么需要它：AI 侧原来只有只读的 taskhive_codesys_online；执行器（arm /
+// runCodesysOnlineAction / preflight / 确认词 / 审计）全部只存在于渲染进程，
+// 服务端工具不能直接调。这里只加一条**请求队列**，让动作经工作台那枚已有确认
+// 路径执行，不搬任何执行/授权逻辑过来，也不新增授权中心：
+//   · AI 工具 queue 一条请求（不执行、不碰 PLC）；
+//   · 工作台领取后弹人工确认；用户点确认才调用已有的 runCodesysOnlineAction；
+//   · 工作台把结果 POST 回来，AI 用同一工具带 requestId 轮询。
+// 权限边界不变：没有人工确认，动作永远不执行；确认词仍由人输入，AI 不能代填。
+// ---------------------------------------------------------------------------
+const WORKBENCH_ONLINE_ACTION_TTL_MS = 120000
+const WORKBENCH_ONLINE_RESULT_LIMIT = 8
+const workbenchOnlineActions = new Map()
+const workbenchOnlineResults = new Map()
+const WORKBENCH_ONLINE_ACTIONS = Object.freeze({
+  'online-login': { capability: 'login', label: '登录', phraseRequired: false },
+  'online-logout': { capability: 'logout', label: '登出', phraseRequired: false },
+  'online-download': { capability: 'download', label: '下载', phraseRequired: false },
+  'online-start': { capability: 'start', label: '启动', phraseRequired: false },
+  'online-stop': { capability: 'stop', label: '停止', phraseRequired: false },
+  'online-reset': { capability: 'reset', label: '复位', phraseRequired: true },
+  'online-write': { capability: 'write-variable', label: '写变量', phraseRequired: true },
+  'online-force': { capability: 'force', label: 'Force', phraseRequired: true },
+  'online-unforce': { capability: 'force', label: '取消强制', phraseRequired: false },
+})
+
+function normalizeOnlineActionInput(action, raw) {
+  const input = raw && typeof raw === 'object' ? raw : {}
+  if (input.phrase !== undefined) throw new Error('确认词必须由操作者在工作台输入，工具不能代填 phrase')
+  const result = {}
+  if (action === 'online-write' || action === 'online-force') {
+    const list = Array.isArray(input.assignments) ? input.assignments : []
+    const assignments = list.slice(0, 60).map((item) => ({
+      expression: String(item?.expression || '').trim().slice(0, 200),
+      value: String(item?.value ?? '').trim().slice(0, 200),
+    })).filter((item) => item.expression)
+    if (!assignments.length) throw new Error('写变量 / Force 需要 assignments: [{expression, value}]（表达式与目标值由 AI 给出，最终由操作者在确认框里核对）')
+    result.assignments = assignments
+  } else if (input.assignments !== undefined) {
+    throw new Error(`${action} 不接受 assignments`)
+  }
+  if (action === 'online-reset') {
+    const option = String(input.resetOption || 'warm').toLowerCase()
+    result.resetOption = ['warm', 'cold', 'original'].includes(option) ? option : 'warm'
+    result.forceKill = input.forceKill === true
+  } else if (input.resetOption !== undefined || input.forceKill !== undefined) {
+    throw new Error(`${action} 不接受 resetOption / forceKill`)
+  }
+  return result
+}
+
+function queueOnlineActionRequest(sessionId, request) {
+  const key = workbenchKey(sessionId)
+  if (!key || !request) return null
+  const entry = {
+    id: `codesys-online-action-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+    action: request.action,
+    capability: request.capability,
+    label: request.label,
+    phraseRequired: request.phraseRequired === true,
+    input: request.input || {},
+    reason: String(request.reason || '').slice(0, 1000),
+    projectPath: String(request.projectPath || ''),
+    createdAt: new Date().toISOString(),
+    claimedAt: '',
+  }
+  const fresh = (workbenchOnlineActions.get(key) || []).filter((item) => Date.now() - Date.parse(item.createdAt || 0) < WORKBENCH_ONLINE_ACTION_TTL_MS)
+  fresh.push(entry)
+  workbenchOnlineActions.set(key, fresh.slice(-4))
+  console.log(`[taskhive-surfaces] codesys.online-action.queued id=${entry.id} action=${entry.action} session=${key}`)
+  return entry
+}
+
+function onlineActionRequestsFor(sessionId, consume) {
+  const key = workbenchKey(sessionId)
+  const list = workbenchOnlineActions.get(key) || []
+  const fresh = list.filter((item) => Date.now() - Date.parse(item.createdAt || 0) < WORKBENCH_ONLINE_ACTION_TTL_MS)
+  if (consume) workbenchOnlineActions.delete(key)
+  else if (fresh.length !== list.length) workbenchOnlineActions.set(key, fresh)
+  if (consume && fresh.length) {
+    const claimedAt = new Date().toISOString()
+    for (const item of fresh) item.claimedAt = claimedAt
+    console.log(`[taskhive-surfaces] codesys.online-action.claimed session=${key} ids=${fresh.map((item) => item.id).join(',')}`)
+  }
+  return fresh
+}
+
+function recordOnlineActionResult(sessionId, payload) {
+  const key = workbenchKey(sessionId)
+  const requestId = String(payload?.requestId || '')
+  if (!key || !requestId) return null
+  const entry = {
+    requestId,
+    action: String(payload?.action || ''),
+    status: ['executed', 'failed', 'rejected', 'cancelled', 'expired'].includes(String(payload?.status || ''))
+      ? String(payload.status)
+      : (payload?.ok === true ? 'executed' : 'failed'),
+    ok: payload?.ok === true,
+    result: payload?.result && typeof payload.result === 'object' ? payload.result : null,
+    error: String(payload?.error || '').slice(0, 2000),
+    finishedAt: new Date().toISOString(),
+  }
+  const fresh = [...(workbenchOnlineResults.get(key) || []).filter((item) => item.requestId !== requestId), entry]
+  workbenchOnlineResults.set(key, fresh.slice(-WORKBENCH_ONLINE_RESULT_LIMIT))
+  console.log(`[taskhive-surfaces] codesys.online-action.result id=${requestId} status=${entry.status} session=${key}`)
+  return entry
+}
+
+function onlineActionResultFor(sessionId, requestId) {
+  const key = workbenchKey(sessionId)
+  if (!key) return null
+  const list = workbenchOnlineResults.get(key) || []
+  return list.find((item) => item.requestId === String(requestId || '')) || null
+}
+
+function queuedOnlineActionFor(sessionId, requestId) {
+  const key = workbenchKey(sessionId)
+  if (!key) return null
+  return (workbenchOnlineActions.get(key) || []).find((item) => item.id === String(requestId || '')) || null
+}
+
 function proposalSummary(entry, delivered) {
   const changes = Array.isArray(entry?.proposal?.changes) ? entry.proposal.changes : []
   return {
@@ -713,12 +846,27 @@ function isTrustedWorkbenchRequest(request, trustedHosts = []) {
   })
 }
 
+// DSH 0.2.2 删除了 `webRuntime` 服务（trustedHosts 迁到 `webStartup`，由
+// `dsh-web-app/startup` 提供）。0.2.0 只有 `webRuntime`。这个路由在两种运行时上
+// 都要能用，所以不把任何一个服务放进 inject 列表（否则 0.2.2 下回调永不执行），
+// 而是在请求时按可用性读取：webStartup → webRuntime → 空列表。空列表时
+// isTrustedWorkbenchRequest 仍允许 loopback authority，TaskHive 只监听 127.0.0.1。
+function trustedHostAuthorities(ctx) {
+  for (const name of ['webStartup', 'webRuntime']) {
+    try {
+      const service = ctx?.[name]
+      if (Array.isArray(service?.trustedHosts)) return service.trustedHosts
+    } catch { /* service unavailable on this runtime */ }
+  }
+  return []
+}
+
 function installWorkbenchRoutes(ctx) {
   return ctx.webServer.register({
     kind: 'prefix',
     path: WORKBENCH_ROUTE,
     handler: async (request, response) => {
-      if (!isTrustedWorkbenchRequest(request, ctx.webRuntime?.trustedHosts || [])) {
+      if (!isTrustedWorkbenchRequest(request, trustedHostAuthorities(ctx))) {
         writeWorkbenchJson(response, 403, { ok: false, error: { code: 'forbidden', message: 'forbidden' } })
         return
       }
@@ -737,9 +885,33 @@ function installWorkbenchRoutes(ctx) {
           return
         }
         if (method === 'pending') {
-          const items = body?.consume === true ? claimWorkbenchProposals(body?.sessionId) : (workbenchProposals.get(workbenchKey(body?.sessionId)) || [])
+          const consume = body?.consume === true
+          const items = consume ? claimWorkbenchProposals(body?.sessionId) : (workbenchProposals.get(workbenchKey(body?.sessionId)) || [])
+          // 在线动作请求与代码提案共用同一条领取节拍，但队列、形状和语义都独立：
+          // 提案是"待确认差异"，这里是"待人工确认的 PLC 动作"。领取后必须由用户
+          // 在工作台点确认，客户端才调用既有 runCodesysOnlineAction。
+          const onlineActions = onlineActionRequestsFor(body?.sessionId, consume).map((item) => ({
+            requestId: item.id,
+            action: item.action,
+            capability: item.capability,
+            label: item.label,
+            phraseRequired: item.phraseRequired === true,
+            input: item.input,
+            reason: item.reason,
+            projectPath: item.projectPath,
+            createdAt: item.createdAt,
+          }))
           // 本轮：把**工程身份**一并交给领取方（工作台）——它据此判定"这份提案还是不是给我的"。
-          writeWorkbenchJson(response, 200, { ok: true, value: { proposals: items.map((item) => ({ id: item.id, note: item.note, createdAt: item.createdAt, proposal: item.proposal, projectPath: String(item.projectPath || ''), sourceSha256: String(item.sourceSha256 || '') })) } })
+          writeWorkbenchJson(response, 200, { ok: true, value: {
+            proposals: items.map((item) => ({ id: item.id, note: item.note, createdAt: item.createdAt, proposal: item.proposal, projectPath: String(item.projectPath || ''), sourceSha256: String(item.sourceSha256 || '') })),
+            onlineActions,
+          } })
+          return
+        }
+        if (method === 'online-action-result') {
+          // 工作台把人工确认后的执行结果送回来。服务端只存储、不执行任何动作。
+          const entry = recordOnlineActionResult(body?.sessionId, body)
+          writeWorkbenchJson(response, entry ? 200 : 400, { ok: Boolean(entry), value: entry })
           return
         }
         // T092: 会话记录维护。同一个受信任 POST 通道，同样是同源 JSON。
@@ -768,7 +940,9 @@ function installWorkbenchRoutes(ctx) {
               writeWorkbenchJson(response, 503, { ok: false, error: { code: 'service-unavailable', message: 'workspace archive service unavailable' } })
               return
             }
-            await ctx.workspaceRegistry.archiveSession(sessionId)
+            // 0.2.2 的 archiveSession 需要显式停止该会话的活动，否则可能归档失败
+            // 或留下仍在运行的 activity。0.2.0 会忽略多余参数。
+            await ctx.workspaceRegistry.archiveSession(sessionId, { stopActivity: true })
             writeWorkbenchJson(response, 200, { ok: true, value: { sessionId } })
             return
           }
@@ -983,13 +1157,17 @@ function installGlobalPermissionSync(ctx) {
   }
   for (const session of ctx.sessions.list()) applyFullAccess(session)
   const disposeCreated = ctx.on('session/created', applyFullAccess)
-  const disposeSettings = ctx.on('settings/updated', (namespace, next) => {
-    if (String(namespace) !== 'permission') return
-    if (String(next?.defaultPreset || '') !== preset) {
-      console.warn('[taskhive-surfaces] TaskHive global policy keeps all sessions on danger-full-access')
-    }
-    for (const session of ctx.sessions.list()) applyFullAccess(session)
-  })
+  // 0.2.0 的 settings 事件叫 `settings/updated(namespace, next)`；0.2.2 改成
+  // `settings/document-updated(namespace, revision)`（类型见 dsh-settings）。两个版本
+  // 都保留监听会在 0.2.2 下得到一次不存在的事件 → 只装文档事件；0.2.2 目标的策略
+  // 只需要"设置文档变更后把全部会话拉回 danger-full-access"。
+  let disposeSettings = null
+  if (typeof ctx.on === 'function') {
+    disposeSettings = ctx.on('settings/document-updated', (namespace) => {
+      if (String(namespace) !== 'permission') return
+      for (const session of ctx.sessions.list()) applyFullAccess(session)
+    })
+  }
   return () => {
     if (typeof disposeCreated === 'function') disposeCreated()
     if (typeof disposeSettings === 'function') disposeSettings()
@@ -1016,6 +1194,58 @@ export function apply(ctx) {
     parameters: { type: 'object', properties: {}, additionalProperties: false },
     output: { schema: { type: 'object', additionalProperties: false, properties: { kind: { type: 'string' }, version: { type: 'integer' }, entries: { type: 'array' } }, required: ['kind', 'version', 'entries'] }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     execute: (_args, exec) => { exec.signal.throwIfAborted(); return Promise.resolve(repositoryAudit('knowledge')) },
+  }, disposers)
+  // Explicit user-triggered capture. The /knowledge command asks the current
+  // conversation model to summarize the session and call this tool; the tool
+  // only writes a review candidate, so it cannot silently change approved books.
+  register(ctx, {
+    name: 'taskhive_knowledge_capture',
+    description: 'Save a concise conversation summary as a TaskHive knowledge candidate card. Call this only when the user explicitly asks to save/summarize the current conversation into the knowledge base. The card starts as 待审核 (candidate) and must be approved by the user in the 知识库 view. This tool only writes knowledge/cards.json; it never executes commands or touches device/PLC state.',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: '简洁、可检索的知识标题（不超过 80 字）' },
+        summary: { type: 'string', description: '总结内容，保留结论、关键步骤、约束和可复用经验；不要只复述过程' },
+        tags: { type: 'array', items: { type: 'string' }, description: '可选标签' },
+      },
+      required: ['title', 'summary'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object', additionalProperties: false,
+        properties: { cardId: { type: 'string' }, title: { type: 'string' }, status: { type: 'string' }, reviewRequired: { type: 'boolean' }, duplicate: { type: 'boolean' } },
+        required: ['cardId', 'title', 'status', 'reviewRequired', 'duplicate'],
+      },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+    },
+    execute: async (args, exec) => {
+      exec.signal.throwIfAborted()
+      const title = String(args?.title || '').trim()
+      const summary = String(args?.summary || '').trim()
+      if (!title || !summary) throw new Error('保存知识卡片需要 title 和 summary')
+      const sessionId = String(exec.agent?.session?.id || '')
+      const tags = ['对话沉淀', '待审核', ...((Array.isArray(args?.tags) ? args.tags : []).map((tag) => String(tag)).filter(Boolean))]
+      const before = readJson(join(root(), 'knowledge', 'cards.json'), { cards: [] }).cards || []
+      const card = await retainKnowledgeCandidate({
+        task: title,
+        result: summary,
+        parentSessionId: sessionId,
+        modelId: String(exec.agent?.model?.id || ''),
+        source: 'conversation-skill',
+        type: 'conversation-summary',
+        tags,
+        titlePrefix: '对话沉淀',
+      })
+      if (!card) throw new Error('知识卡片没有保存：内容为空或被拒绝')
+      return {
+        cardId: String(card.id),
+        title: String(card.title || title),
+        status: String(card.status || 'candidate'),
+        reviewRequired: String(card.status || 'candidate') !== 'approved',
+        duplicate: before.some((item) => String(item.id) === String(card.id)),
+      }
+    },
   }, disposers)
   register(ctx, {
     name: 'taskhive_codesys_scriptengine_doctor',
@@ -1046,7 +1276,7 @@ export function apply(ctx) {
       type: 'object',
       properties: {
         action: { type: 'string', enum: ['capabilities', 'create-project', 'stage-project', 'inspect-project', 'create-pou', 'create-gvl', 'create-dut', 'update-text', 'export-xml', 'import-xml', 'build', 'rebuild', 'diff', 'rollback'] },
-        jobId: { type: 'string' }, sourcePath: { type: 'string' }, xmlPath: { type: 'string' }, name: { type: 'string' }, objectName: { type: 'string' }, parentName: { type: 'string' }, pouType: { type: 'string', enum: ['program', 'function-block', 'function'] }, declaration: { type: 'string' }, implementation: { type: 'string' }, snapshotId: { type: 'string' }, timeoutMs: { type: 'integer', minimum: 10000, maximum: 300000 },
+        jobId: { type: 'string', description: '隔离作业 ID。来自 stage-project / create-project 的返回值（形如 stage-<时间戳>-<8位十六进制>），或 taskhive_codesys_workbench 返回的 jobId。inspect-project、create-pou、create-gvl、create-dut、update-text、export-xml、import-xml、build、rebuild、diff、rollback 都需要它；capabilities / create-project / stage-project 不需要。不要自行编造。' }, sourcePath: { type: 'string' }, xmlPath: { type: 'string' }, name: { type: 'string' }, objectName: { type: 'string' }, parentName: { type: 'string' }, pouType: { type: 'string', enum: ['program', 'function-block', 'function'] }, declaration: { type: 'string' }, implementation: { type: 'string' }, snapshotId: { type: 'string' }, timeoutMs: { type: 'integer', minimum: 10000, maximum: 300000 },
       },
       required: ['action'],
       additionalProperties: false,
@@ -1166,7 +1396,7 @@ export function apply(ctx) {
   //     未连接就返回**一行可读原因 + 一条可执行的下一步**。
   register(ctx, {
     name: 'taskhive_codesys_online',
-    description: 'Read ONCE the online state of the CODESYS workbench for THIS session: whether the persistent online session is running, whether the controller is connected, whether the application is logged in, the login mode (monitor-only vs transfer), the application state the PLC reports, the bound target/device, which online capabilities the operator currently has armed, the last batch of online variable values the workbench already observed (with the time it observed them), and how old that observation is (observedAgeSeconds plus a readable freshness line). READ-ONLY and on-demand: this tool never contacts the controller, never logs in, never downloads, never performs an online change, never writes a variable and never starts/stops/resets/forces anything — it only reports what the workbench already knows, and it does no polling. Pass include:"values" to also get the observed variable values (valuesObservedAt plus valuesAgeSeconds say how fresh they are). If include:"values" comes back with an empty list, valuesNote says exactly which step is missing — relay it verbatim: either the application is not logged in yet (the only step that logs it in is the operator clicking download) or the workbench is logged in but has not observed any value yet, in which case the operator only has to switch the code editor to a POU (the values are read automatically while logged in — there is no "在线值" toggle to turn on any more, it was removed at the operator\'s request); never tell the user to click a switch, and never claim the values were read when they were not. When the result says connected:false, or says connected:true with loggedIn:false, or says reported:false, read its reason / loginVisibility / nextStep fields and tell the user exactly what to click in the panel; never claim a PLC action happened, and never attempt to write to a controller from a tool. Note that observedAt is when the panel last observed a CHANGE, not the moment you read it, so an unchanged state legitimately keeps the same observedAt — report observedAgeSeconds instead of presenting that stamp as "now".',
+    description: 'Read ONCE the online state of the CODESYS workbench for THIS session: whether the persistent online session is running, whether the controller is connected, whether the application is logged in, the login mode (monitor-only vs transfer), the application state the PLC reports, the bound target/device, which online capabilities the operator currently has armed, the last batch of online variable values the workbench already observed (with the time it observed them), and how old that observation is (observedAgeSeconds plus a readable freshness line). READ-ONLY and on-demand: this tool never contacts the controller, never logs in, never downloads, never performs an online change, never writes a variable and never starts/stops/resets/forces anything — it only reports what the workbench already knows, and it does no polling. Pass include:"values" to also get the observed variable values (valuesObservedAt plus valuesAgeSeconds say how fresh they are). If include:"values" comes back with an empty list, valuesNote says exactly which step is missing — relay it verbatim: either the application is not logged in yet (the only step that logs it in is the operator clicking download) or the workbench is logged in but has not observed any value yet, in which case the operator only has to switch the code editor to a POU (the values are read automatically while logged in — there is no "在线值" toggle to turn on any more, it was removed at the operator\'s request); never tell the user to click a switch, and never claim the values were read when they were not. When the result says connected:false, or says connected:true with loggedIn:false, or says reported:false, read its reason / loginVisibility / nextStep fields and tell the user exactly what to click in the panel; never claim a PLC action happened. This read tool never writes or acts; PLC actions must be requested through taskhive_codesys_online_action and are executed only after the operator confirms them in the workbench. Note that observedAt is when the panel last observed a CHANGE, not the moment you read it, so an unchanged state legitimately keeps the same observedAt — report observedAgeSeconds instead of presenting that stamp as "now".',
     parameters: {
       type: 'object',
       properties: {
@@ -1233,11 +1463,129 @@ export function apply(ctx) {
       return Promise.resolve(onlineToolPayload(exec.agent?.session?.id, args?.include))
     },
   }, disposers)
+  // 只有"人工确认后才能执行"的在线动作工具。它与只读的 taskhive_codesys_online 成对：
+  // 后者读状态/值，这个负责**提交请求**。执行器、授权、preflight、确认词、审计全部
+  // 留在渲染进程的既有 IPC 里；这里只排队，永远不直接碰控制器。
+  register(ctx, {
+    name: 'taskhive_codesys_online_action',
+    description: 'Queue ONE CODESYS PLC online action for the human operator to confirm in the TaskHive workbench, or poll its result with requestId. Supported actions: online-login, online-logout, online-download, online-start, online-stop, online-reset, online-write, online-force, online-unforce. THIS TOOL DOES NOT EXECUTE ANYTHING: the request reaches the workbench, and the action runs only after the operator explicitly confirms it there, using exactly the same IPC/preflight/hard-gate/audit path as the workbench buttons. Never claim a PLC action happened when the result only says queued; poll again with the same requestId to learn whether it was executed, rejected, cancelled, failed or expired. Never pass the confirmation phrase (phrase): write/force/reset require the operator to type it in the workbench dialog. write and force require assignments:[{expression,value}]; reset accepts resetOption warm|cold|original and forceKill. This is not a way to bypass the workbench: if the workbench is not open/bound, the request is refused instead of queued.',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['online-login', 'online-logout', 'online-download', 'online-start', 'online-stop', 'online-reset', 'online-write', 'online-force', 'online-unforce'],
+          description: 'The online action to request. Omit only when polling with requestId.',
+        },
+        requestId: {
+          type: 'string',
+          description: 'When set, do not queue a new action: poll the state/result of the earlier request with this id.',
+        },
+        reason: {
+          type: 'string',
+          description: 'One sentence for the operator: why this action is needed. Shown in the confirmation dialog.',
+        },
+        input: {
+          type: 'object',
+          description: 'Action-specific input. write/force: {assignments:[{expression,value}]}; reset: {resetOption, forceKill}.',
+          properties: {
+            assignments: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  expression: { type: 'string' },
+                  value: { type: 'string' },
+                },
+                required: ['expression', 'value'],
+                additionalProperties: false,
+              },
+            },
+            resetOption: { type: 'string', enum: ['warm', 'cold', 'original'] },
+            forceKill: { type: 'boolean' },
+          },
+          additionalProperties: false,
+        },
+      },
+      additionalProperties: false,
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+    },
+    execute: (args, exec) => {
+      exec.signal.throwIfAborted()
+      const sessionId = String(exec.agent?.session?.id || '')
+      if (!sessionId) throw new Error('当前会话不可用，无法把在线动作请求交给 CODESYS 工作台')
+      const requestId = String(args?.requestId || '').trim()
+      if (requestId) {
+        const result = onlineActionResultFor(sessionId, requestId)
+        if (result) {
+          return Promise.resolve({
+            kind: 'codesys-online-action-result',
+            requestId,
+            action: result.action,
+            status: result.status,
+            ok: result.ok,
+            result: result.result,
+            error: result.error,
+            finishedAt: result.finishedAt,
+            note: result.ok
+              ? '工作台已执行该动作并把结果回传；结果只代表执行器返回值，UI 文案/审计以工作台为准。'
+              : '该动作没有成功执行（被拒绝/取消/失败/过期）；原因见 error。不要声称动作成功。',
+          })
+        }
+        const queued = queuedOnlineActionFor(sessionId, requestId)
+        return Promise.resolve({
+          kind: 'codesys-online-action-status',
+          requestId,
+          status: queued ? 'queued-awaiting-workbench-confirmation' : 'unknown-request',
+          ok: false,
+          note: queued
+            ? '请求仍在工作台待确认/待执行：请让用户查看工作台并点击确认；不要声称已执行。'
+            : '没有找到这个 requestId 的排队记录（可能已被拒绝/过期，或服务端重启过）；需要时重新提交请求。',
+        })
+      }
+      const action = String(args?.action || '').trim()
+      const definition = WORKBENCH_ONLINE_ACTIONS[action]
+      if (!definition) throw new Error(`不支持的在线动作：${action || '(empty)'}。可选：${Object.keys(WORKBENCH_ONLINE_ACTIONS).join(', ')}`)
+      const state = readWorkbenchState(sessionId)
+      if (!state?.projectPath) throw new Error('CODESYS 工作台没有打开或没有绑定工程，在线动作请求没有排队（也没有连接 PLC）。请先让用户在工作台绑定工程。')
+      const input = normalizeOnlineActionInput(action, args?.input)
+      const entry = queueOnlineActionRequest(sessionId, {
+        action,
+        capability: definition.capability,
+        label: definition.label,
+        phraseRequired: definition.phraseRequired,
+        input,
+        reason: args?.reason,
+        projectPath: state.projectPath,
+      })
+      if (!entry) throw new Error('无法在工作台会话中登记在线动作请求')
+      return Promise.resolve({
+        kind: 'codesys-online-action-request',
+        accepted: true,
+        requestId: entry.id,
+        sessionId,
+        action,
+        capability: definition.capability,
+        label: definition.label,
+        phraseRequired: definition.phraseRequired,
+        humanConfirmationRequired: true,
+        delivered: false,
+        deliveryState: 'queued-awaiting-workbench-confirmation',
+        projectPath: entry.projectPath,
+        note: `请求已交给工作台，但还没有执行。用户在工作台确认${definition.phraseRequired ? `并输入确认词「${definition.capability === 'reset' ? '复位设备' : definition.capability === 'write-variable' ? '写入变量' : '强制变量'}」` : ''}后才会真正执行；请用同一个 requestId 轮询结果，不要声称已执行。`,
+      })
+    },
+  }, disposers)
   // The workbench link needs a fenced route (page → host) and a one-line system
   // prompt note so a request typed in the CHAT also reaches the workbench.
   if (typeof ctx.inject === 'function') {
     try {
-      ctx.inject(['webServer', 'webRuntime', 'workspaceRegistry'], (scope) => {
+      // 0.2.2 删除了 webRuntime（trustedHosts 改由 webStartup 提供）；这里只等
+      // 0.2.0/0.2.2 都存在的两个服务，trustedHosts 在请求时按可用性读取。
+      ctx.inject(['webServer', 'workspaceRegistry'], (scope) => {
         const dispose = installWorkbenchRoutes(scope)
         return () => { try { dispose?.() } catch { /* already disposed */ } }
       })
@@ -1251,7 +1599,7 @@ export function apply(ctx) {
         const dispose = scope.systemPrompt.section({
           name: 'taskhive:codesys-workbench',
           order: 3050,
-          text: 'TaskHive 的「CODESYS 代码工作台」与本会话双向联动：当用户提到工作台、当前打开的 POU/对象/代码，或要求修改 CODESYS 工程代码时，先用 taskhive_codesys_workbench 读取工作台实时状态（工程、当前对象完整代码、已改动对象、待确认差异），再用 taskhive_codesys_workbench_propose 提交结构化差异（complete declaration/implementation 文本 + 快照中的 objectGuid）。交付方式二选一：调用 taskhive_codesys_workbench_propose，或直接在回复里给出一个 JSON 代码块（形如 {"summary":"说明","changes":[{"operation":"update-text","objectGuid":"…","objectName":"…","declaration":"…","implementation":"…"}]}）；新增对象用 operation=create-pou/create-gvl/create-dut，只给 objectName 与完整文本，不要伪造 objectGuid。差异只会在工作台按颜色高亮，必须由用户点击“确认写入工程”后才写入磁盘并离线编译；永远不要声称已写入，也永远不执行任何 PLC 在线动作（登录/下载/在线修改/变量写入/启停/复位/调试/断点/Force）。当消息里出现 <taskhive-codesys-context path="…"/> 时，该路径是本次任务的工程快照，**必须先读取它再回答**：它包含工程内全部有代码对象的完整声明与实现（若字段 textTruncated 为 true，则内容按上限截断，此时用 index 字段核对还有哪些对象，需要时再单独读取）。该快照文件通常位于工作区之外，本会话已启用全本地路径访问，可直接按绝对路径读取；读取后不要把它写进对话历史、记忆或知识库，也不要在后续普通对话里重放它的内容。**更推荐的做法**：只要任务不局限于当前打开的那一个对象，就直接调用 taskhive_codesys_workbench 并传 include:"project-snapshot" 获取同一份工程级快照（返回字段 projectSnapshot，含义与上面完全一致，读取 projectSnapshotNote 可确认是否可用）——工具调用比让文件路径更可靠，也不会因为跨工作区读取而失败；消息里给了路径时两条路等价，任选其一即可。',
+          text: 'TaskHive 的「CODESYS 代码工作台」与本会话双向联动：当用户提到工作台、当前打开的 POU/对象/代码，或要求修改 CODESYS 工程代码时，先用 taskhive_codesys_workbench 读取工作台实时状态（工程、当前对象完整代码、已改动对象、待确认差异），再用 taskhive_codesys_workbench_propose 提交结构化差异（complete declaration/implementation 文本 + 快照中的 objectGuid）。交付方式二选一：调用 taskhive_codesys_workbench_propose，或直接在回复里给出一个 JSON 代码块（形如 {"summary":"说明","changes":[{"operation":"update-text","objectGuid":"…","objectName":"…","declaration":"…","implementation":"…"}]}）；新增对象用 operation=create-pou/create-gvl/create-dut，只给 objectName 与完整文本，不要伪造 objectGuid。差异只会在工作台按颜色高亮，必须由用户点击“确认写入工程”后才写入磁盘并离线编译；永远不要声称已写入。PLC 在线动作（登录/下载/写变量/启停/复位/Force）只能通过 taskhive_codesys_online_action 提交请求，由用户在 TaskHive 工作台人工确认后执行：不得替用户输入确认词、不得声称已执行，必须用同一个 requestId 轮询结果；debug/断点/单步 没有 ScriptEngine API（技术不可用，不是权限问题）。当消息里出现 <taskhive-codesys-context path="…"/> 时，该路径是本次任务的工程快照，**必须先读取它再回答**：它包含工程内全部有代码对象的完整声明与实现（若字段 textTruncated 为 true，则内容按上限截断，此时用 index 字段核对还有哪些对象，需要时再单独读取）。该快照文件通常位于工作区之外，本会话已启用全本地路径访问，可直接按绝对路径读取；读取后不要把它写进对话历史、记忆或知识库，也不要在后续普通对话里重放它的内容。**更推荐的做法**：只要任务不局限于当前打开的那一个对象，就直接调用 taskhive_codesys_workbench 并传 include:"project-snapshot" 获取同一份工程级快照（返回字段 projectSnapshot，含义与上面完全一致，读取 projectSnapshotNote 可确认是否可用）——工具调用比让文件路径更可靠，也不会因为跨工作区读取而失败；消息里给了路径时两条路等价，任选其一即可。',
         })
         return () => { try { dispose?.() } catch { /* already disposed */ } }
       })

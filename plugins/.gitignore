@@ -1,0 +1,10 @@
+# TaskHive plugin repository
+# Plugin sources live under installed/<id>; runtime dependencies and backups do not.
+installed/*/node_modules/
+backups/
+staging/
+*.log
+*.tmp
+*.bak
+*.bak*
+codesys/offline-jobs.json

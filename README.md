@@ -1,4 +1,13 @@
-# CODESYS AI MCP Client (TaskHive 1.1.0)
+# CODESYS AI MCP Client (TaskHive 1.1.2 源码镜像)
+
+> 本仓库是 TaskHive **应用层源码的镜像**，当前同步版本：**1.1.2（2026-12-14）**。
+>
+> 上游仓库：
+> - 主程序：`git@github.com:PaysonZhao/taskhive.git`
+> - 插件：`git@github.com:PaysonZhao/taskhive-plugins.git`
+> - 知识库：`git@github.com:PaysonZhao/taskhive-knowledge.git`
+>
+> 本仓库把 `resources/app` 应用层按原目录结构展开，便于只读浏览和备份；实际开发提交仍以上游三个仓库为准。
 
 TaskHive 桌面客户端的**应用层源码 + 全部配置文件夹**。
 

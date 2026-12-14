@@ -94,8 +94,7 @@ class HarnessRuntime {
     // compatibility.json carries this release's exact-version plugin exemptions.
     // DSH 0.2.0-rc.1 refuses to activate a plugin whose declared @deepseek-ai
     // peer range predates the runtime, and TaskHive's bundled plugins were built
-    // against the 0.1.x peer ranges: without this file the sidebar, memory and
-    // distill plugins are disabled at boot. It is seeded like the other profile
+    // against the 0.1.x peer ranges: without this file the bundled plugins are disabled at boot. It is seeded like the other profile
     // files and only when absent, so a user's own grants are never overwritten.
     for (const name of ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'cordis.patch.yml', 'compatibility.json']) {
       const from = path.join(source, name);
@@ -179,11 +178,9 @@ class HarnessRuntime {
     const env = { ...process.env, ...this.environment, DSH_HOME: this.dshHome, TASKHIVE_ROOT: this.root, DSH_PERMISSION_MODE: 'danger-full-access' };
     // This line used to strip every `DEEPSEEK_*` key out of `env` — after
     // `this.environment` had already been merged in. That silently discarded the
-    // credentials `main.js` passes through `apiCredentialEnvironment()` (see its
-    // caller: "API keys live only in the main process; the Harness child receives
-    // them as environment variables, which is the channel the adapter reads").
-    // The child only ever appeared to work because `dsh-credentials-local`
-    // resolves `env` first and then falls back to the on-disk `.credentials.yaml`
+    // credentials a caller passes in as environment variables. The child only
+    // ever appeared to work because `dsh-credentials-local` resolves `env` first
+    // and then falls back to the on-disk `.credentials.yaml`
     // (`lib/index.js` `resolve(ref)`), so a file-sourced key masked the loss.
     // Credentials the user stores from the native Models page land as `env`
     // sources and are marked non-writable, so that channel MUST stay intact.
@@ -282,7 +279,7 @@ class HarnessRuntime {
     // Wait for an in-flight start before stopping. Without this, `stop()` nulled
     // `this.process` while the readiness loop was still reading it, which
     // surfaced as "Cannot read properties of null (reading 'exitCode')" whenever
-    // a model-catalog refresh landed during startup.
+    // a restart landed during startup.
     if (this.starting) { try { await this.starting } catch { /* the original caller reports its own failure */ } }
     await this.stop();
     return this.start();

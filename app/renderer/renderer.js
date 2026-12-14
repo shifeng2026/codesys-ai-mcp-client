@@ -17,7 +17,7 @@ const badge = { set textContent(_value) {} };
 // unsubscribeFrame / codesysAiInputEnabled）。
 // 保留 `codesysNativeResizeObserver` / `codesysNativeMoveTimer` —— 它们服务的是**原生
 // 窗口托管**（让真实 HWND 的几何跟随插件区域），不是监视。
-const state = { windows: [], selectedWindow: null, codesysFollowGeneration: 0, codesysSurfaceGeneration: 0, unsubscribeWebAiState: null, workspaceGeometry: null, codesysInputQueue: Promise.resolve(), codesysWheelDelta: 0, codesysWheelPoint: null, codesysWheelTimer: null, codesysNativeAttached: false, codesysNativeWindowId: '', codesysNativeResizeObserver: null, codesysNativeMoveTimer: null, codesysSurfaceInitialized: false,
+const state = { windows: [], selectedWindow: null, codesysFollowGeneration: 0, codesysSurfaceGeneration: 0, workspaceGeometry: null, codesysInputQueue: Promise.resolve(), codesysWheelDelta: 0, codesysWheelPoint: null, codesysWheelTimer: null, codesysNativeAttached: false, codesysNativeWindowId: '', codesysNativeResizeObserver: null, codesysNativeMoveTimer: null, codesysSurfaceInitialized: false,
   // T174：AI 对话栏是**插件面板自己的**右侧抽屉（不再挂 DSH 原生右栏），这几个字段就是它的
   // 全部状态：是否打开、轮询定时器、是否正在发送、上次画过的内容签名、数据桥是否连上。
   // T175 追加三组：① 抽屉宽度（`null` = 没拖过，交给 CSS 的默认宽度）；② 模型目录缓存与
@@ -118,20 +118,18 @@ const pluginLabels = {
   // surface id 取名（surfaceLabel(kind)），只改一处会出现"侧栏叫 A、顶栏叫 codesys"。
   'codesys-monitor': 'CODESYS',
   codesys: 'CODESYS',
-  'web-ai': '浏览器',
   'knowledge-base': '知识库',
   knowledge: '知识库',
   charts: '图表',
   'plugin-manager': '插件管理',
   packages: '插件管理',
 };
-const pluginGlyphs = { 'codesys-monitor': '▦', 'web-ai': '◉', 'knowledge-base': '▤', 'plugin-manager': '◇' };
+const pluginGlyphs = { 'codesys-monitor': '▦', 'knowledge-base': '▤', 'plugin-manager': '◇' };
 // 侧栏图标：CODESYS 工作台用"窗口 + 代码"的形状（原来只是一个显示器方块，和
 // 浏览器/知识库的图标区分度太低）。
 const CODESYS_WORKBENCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="1.5"/><path d="M2.5 8.5h19"/><path d="M9.6 12.3 7.5 14.2l2.1 1.9M14.4 12.3l2.1 1.9-2.1 1.9"/><path d="M8 21h8M12 17v4"/></svg>';
 const sidebarIconMarkup = {
   'codesys-monitor': CODESYS_WORKBENCH_ICON,
-  'web-ai': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5"/><path d="M3.8 9h16.4M3.8 15h16.4M12 3.5c2.1 2.4 3.1 5.2 3.1 8.5S14.1 18.1 12 20.5C9.9 18.1 8.9 15.3 8.9 12S9.9 5.9 12 3.5z"/></svg>',
   'knowledge-base': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 4.5h11a3 3 0 0 1 3 3v12H8a3 3 0 0 0-3 0z"/><path d="M5 4.5v15M8 19.5h11M9 9h6M9 12h6"/></svg>',
   charts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
 };
@@ -3103,13 +3101,10 @@ async function renderPackages() {
 }
 
 async function renderSettings() {
-  title.textContent = '设置'; badge.textContent = '模型目录';
-  const catalog = await window.taskhive.listModels();
+  title.textContent = '设置'; badge.textContent = '设置';
   const plugins = await window.taskhive.listPlugins();
-  const options = catalog.providers.flatMap((provider) => provider.models.map((model) => `<option value="${provider.id}::${model}" ${(catalog.browserRoute?.providerId === provider.id && catalog.browserRoute?.modelId === model) || (catalog.defaultRoute.providerId === provider.id && catalog.defaultRoute.modelId === model) ? 'selected' : ''} ${provider.state !== 'ready' ? 'disabled' : ''}>${escapeHtml(provider.name)} · ${escapeHtml(model)}${provider.state !== 'ready' ? '（未配置）' : ''}</option>`)).join('');
-  const providerHealth = catalog.providers.map((provider) => `<div class="meta-row"><strong>${escapeHtml(provider.name)}</strong><span>${escapeHtml(provider.state || 'unknown')}${provider.version ? ` · ${escapeHtml(provider.version)}` : ''}${provider.command ? ` · ${escapeHtml(provider.command)}` : ''}</span></div>`).join('');
   const placementRows = plugins.filter((item) => item.installed && item.ui?.visible === true && Array.isArray(item.ui?.allowedPlacements) && item.ui.allowedPlacements.length).map((item) => `<label class="plugin-placement-row"><span><strong>${escapeHtml(item.name || item.id)}</strong><small>${escapeHtml(item.description || item.id)}</small></span><select data-plugin-placement="${escapeHtml(item.id)}"><option value="left" ${item.placement === 'left' ? 'selected' : ''}>左侧栏</option><option value="right" ${item.placement === 'right' ? 'selected' : ''}>右侧栏</option><option value="hidden" ${item.placement === 'hidden' ? 'selected' : ''}>隐藏</option></select></label>`).join('');
-  await showPluginSurface(card(`<div class="settings-tabs" role="tablist" aria-label="设置分类"><button class="settings-tab active" data-settings-tab="models" type="button">模型</button><button class="settings-tab" data-settings-tab="plugins" type="button">插件</button><button class="settings-tab" data-settings-tab="directories" type="button">目录与同步</button><button class="settings-tab" data-settings-tab="startup" type="button">启动</button></div><section data-settings-panel="models"><details open><summary>模型目录 / Harness Route</summary><h2>多模型切换</h2><p>模型属于独立目录 <code>${escapeHtml(catalog.directory || 'models')}</code>；切换会更新 DSH route 并重启同一个 Harness Runtime，不会创建第二个 Agent Loop。</p><div class="toolbar"><select id="model-select">${options}</select><button class="primary" id="model-apply">应用模型</button></div><div id="model-status" class="notice">当前路由：${escapeHtml(catalog.defaultRoute.providerId)} · ${escapeHtml(catalog.defaultRoute.modelId)}</div><hr><div class="eyebrow">模型和认证健康</div><div>${providerHealth}</div><hr><div class="eyebrow">认证边界</div><p>DeepSeek API、本地 Ollama、Claude Code 和 Web AI 只有在完成显式认证/健康检查后才会启用；当前未配置项不会伪装成可用。</p></details></section><section data-settings-panel="plugins" hidden><details open><summary>插件管理</summary><p>所有插件在这里安装、启用、停用、卸载和恢复；后台插件不会伪造侧栏入口。</p><div class="toolbar"><input id="settings-plugin-source" placeholder="Git URL 或本地插件目录"><button class="primary" id="settings-plugin-install">安装插件</button></div><div id="settings-plugin-status" class="notice">正在读取插件状态…</div><div id="settings-plugin-list" class="grid"></div></details><details open><summary>插件入口位置</summary><p>入口位置只改变侧栏按钮位置，插件内容仍在中央工作区打开。后台插件和系统插件不显示此设置。</p><div class="plugin-placement-list">${placementRows || '<div class="empty">暂无可配置界面的已安装插件。</div>'}</div><div id="placement-status" class="notice">设置会保存到本地 catalog，并在下次 Harness 会话生效。</div></details></section><section data-settings-panel="directories" hidden><details open><summary>目录与 Git</summary><p>插件、知识库、模型和工作区保持独立目录；具体路径和 Git 同步由对应仓库管理。</p><div class="meta-row"><strong>程序本体</strong><span>app/</span></div><div class="meta-row"><strong>Harness 内核</strong><span>harness/</span></div><div class="meta-row"><strong>插件</strong><span>plugins/</span></div><div class="meta-row"><strong>知识库</strong><span>knowledge/</span></div><div class="meta-row"><strong>模型</strong><span>models/</span></div></details></section><section data-settings-panel="startup" hidden><details open><summary>启动与后台代价</summary><p>下面这个开关决定 TaskHive 启动时是否<b>提前做重活</b>。关掉不会少任何一个功能，只是把这份重活推迟到你真的用到它的那一刻。</p><label class="settings-toggle" for="codesys-preopen-on-start"><input type="checkbox" id="codesys-preopen-on-start"><span><strong>启动时预打开 CODESYS 工程</strong><small>用上次用过的那一个工程在后台先点着 CODESYS，好让你第一次「绑定并读取」不用等它。</small></span></label><p class="notice" id="codesys-preopen-cost"></p><div id="codesys-preopen-status" class="notice" hidden></div></details></section>`));
+  await showPluginSurface(card(`<div class="settings-tabs" role="tablist" aria-label="设置分类"><button class="settings-tab active" data-settings-tab="plugins" type="button">插件</button><button class="settings-tab" data-settings-tab="directories" type="button">目录与同步</button><button class="settings-tab" data-settings-tab="startup" type="button">启动</button></div><section data-settings-panel="plugins"><details open><summary>插件管理</summary><p>所有插件在这里安装、启用、停用、卸载和恢复；后台插件不会伪造侧栏入口。</p><div class="toolbar"><input id="settings-plugin-source" placeholder="Git URL 或本地插件目录"><button class="primary" id="settings-plugin-install">安装插件</button></div><div id="settings-plugin-status" class="notice">正在读取插件状态…</div><div id="settings-plugin-list" class="grid"></div></details><details open><summary>插件入口位置</summary><p>入口位置只改变侧栏按钮位置，插件内容仍在中央工作区打开。后台插件和系统插件不显示此设置。</p><div class="plugin-placement-list">${placementRows || '<div class="empty">暂无可配置界面的已安装插件。</div>'}</div><div id="placement-status" class="notice">设置会保存到本地 catalog，并在下次 Harness 会话生效。</div></details></section><section data-settings-panel="directories" hidden><details open><summary>目录与 Git</summary><p>插件、知识库、模型和工作区保持独立目录；具体路径和 Git 同步由对应仓库管理。</p><div class="meta-row"><strong>程序本体</strong><span>app/</span></div><div class="meta-row"><strong>Harness 内核</strong><span>harness/</span></div><div class="meta-row"><strong>插件</strong><span>plugins/</span></div><div class="meta-row"><strong>知识库</strong><span>knowledge/</span></div><div class="meta-row"><strong>模型</strong><span>models/</span></div></details></section><section data-settings-panel="startup" hidden><details open><summary>启动与后台代价</summary><p>下面这个开关决定 TaskHive 启动时是否<b>提前做重活</b>。关掉不会少任何一个功能，只是把这份重活推迟到你真的用到它的那一刻。</p><label class="settings-toggle" for="codesys-preopen-on-start"><input type="checkbox" id="codesys-preopen-on-start"><span><strong>启动时预打开 CODESYS 工程</strong><small>用上次用过的那一个工程在后台先点着 CODESYS，好让你第一次「绑定并读取」不用等它。</small></span></label><p class="notice" id="codesys-preopen-cost"></p><div id="codesys-preopen-status" class="notice" hidden></div></details></section>`));
   document.querySelectorAll('[data-settings-tab]').forEach((tab) => { tab.onclick = () => { document.querySelectorAll('[data-settings-tab]').forEach((item) => item.classList.toggle('active', item === tab)); document.querySelectorAll('[data-settings-panel]').forEach((panel) => { panel.hidden = panel.dataset.settingsPanel !== tab.dataset.settingsTab; }); }; });
   // T199（②）：「启动时预打开 CODESYS 工程」。这一项此前**只**能靠环境变量
   // `TASKHIVE_CODESYS_PREOPEN_ON_START` 控制，用户看不到也改不了；代价是每次启动约 38–67 s
@@ -3157,7 +3152,6 @@ async function renderSettings() {
     }
   };
   await loadPreopenSetting();
-  $('#model-apply').onclick = async () => { const [providerId, modelId] = $('#model-select').value.split('::'); const button = $('#model-apply'); button.disabled = true; $('#model-status').textContent = providerId === 'web-ai' ? '正在打开中央浏览器模型…' : '正在重启 DSH Runtime…'; try { const result = await window.taskhive.selectModel({ providerId, modelId }); $('#model-status').textContent = providerId === 'web-ai' ? `已打开网页模型：${modelId}` : `已切换：${providerId} · ${modelId}；DSH ${result.runtime.state}`; log(`模型已切换到 ${modelId}`); } catch (error) { $('#model-status').textContent = `模型切换失败：${error.message}`; } finally { button.disabled = false; } };
   document.querySelectorAll('[data-plugin-placement]').forEach((select) => { select.onchange = async () => { const id = select.dataset.pluginPlacement; try { await window.taskhive.setPluginPlacement({ id, placement: select.value }); $('#placement-status').textContent = `${id} 入口已设置为${select.value === 'left' ? '左侧栏' : select.value === 'right' ? '右侧栏' : '隐藏'}；重新打开 Harness 后生效。`; log(`插件入口位置已更新：${id}=${select.value}`); } catch (error) { $('#placement-status').textContent = `入口位置保存失败：${error.message}`; } }; });
   const pluginStatus = $('#settings-plugin-status'); const pluginList = $('#settings-plugin-list');
   const loadPluginSettings = async () => { const items = await window.taskhive.listPlugins(); pluginList.innerHTML = items.length ? items.map((item) => { const protectedItem = item.protected === true; const next = item.state === 'enabled' ? 'disabled' : 'enabled'; const action = protectedItem ? '<span class="badge">系统组件</span>' : `<span class="row-actions"><button class="secondary" data-plugin-toggle="${escapeHtml(item.id)}" data-next="${next}">${next === 'enabled' ? '启用' : '停用'}</button>${item.installed ? `<button class="danger" data-plugin-uninstall="${escapeHtml(item.id)}">卸载</button>` : `<button class="secondary" data-plugin-restore="${escapeHtml(item.id)}">恢复</button>`}</span>`; return `<div class="plugin-row"><span class="plugin-row-head"><span class="nav-icon" aria-hidden="true">${sidebarIconMarkup[item.id] || '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8"/></svg>'}</span><span><strong>${escapeHtml(item.name || item.id)}</strong><small>${escapeHtml(item.id)} · v${escapeHtml(item.version || '-')} · ${escapeHtml(item.state || 'unknown')} · ${escapeHtml(item.source || 'local')}</small></span></span>${action}</div>`; }).join('') : '<div class="empty">暂无插件。</div>'; pluginList.querySelectorAll('[data-plugin-toggle]').forEach((button) => { button.onclick = async () => { try { const id = button.dataset.pluginToggle; const next = button.dataset.next; if (next === 'enabled') await window.taskhive.enablePlugin(id); else await window.taskhive.disablePlugin(id); pluginStatus.textContent = `${id} 已${next === 'enabled' ? '启用' : '停用'}，Harness 已重新加载。`; await loadPluginSettings(); await renderSidebars(); } catch (error) { pluginStatus.textContent = `插件状态更新失败：${error.message}`; } }; }); pluginList.querySelectorAll('[data-plugin-uninstall]').forEach((button) => { button.onclick = async () => { try { await window.taskhive.uninstallPlugin(button.dataset.pluginUninstall); pluginStatus.textContent = '插件已备份并卸载。'; await loadPluginSettings(); await renderSidebars(); } catch (error) { pluginStatus.textContent = `卸载失败：${error.message}`; } }; }); pluginList.querySelectorAll('[data-plugin-restore]').forEach((button) => { button.onclick = async () => { try { await window.taskhive.restorePlugin(button.dataset.pluginRestore); pluginStatus.textContent = '插件已从备份恢复。'; await loadPluginSettings(); await renderSidebars(); } catch (error) { pluginStatus.textContent = `恢复失败：${error.message}`; } }; }); };
@@ -3204,8 +3198,7 @@ async function renderRepositorySurface(kind) {
 
 async function renderSimple(kind) {
   const data = {
-    'web-ai': ['浏览器', '网页 AI 浏览器', '网页登录由用户管理，TaskHive 不读取密码或 Cookie。'],
-    settings: ['设置', '沿用旧版设置入口和输入逻辑。', '当前 MVP 使用隔离 profile，不读取旧版 Token 或 Cookie。']
+      settings: ['设置', '沿用旧版设置入口和输入逻辑。', '当前 MVP 使用隔离 profile，不读取旧版 Token 或 Cookie。']
   }[kind] || [kind, '插件界面尚未装配。', '该能力当前标记为 runtime-unverified。'];
   title.textContent = data[0]; badge.textContent = '统一工作区';
   await showPluginSurface(card(`<div class="eyebrow">${data[0]}</div><h2>${data[1]}</h2><p>${data[2]}</p><div class="notice">认证、模型和插件状态均通过 Harness profile 管理。</div>`));
@@ -3220,58 +3213,6 @@ async function renderCharts() {
   $('#chart-render').onclick = render; $('#chart-svg').onclick = () => currentSvg && download('taskhive-chart.svg', 'image/svg+xml', currentSvg); $('#chart-json').onclick = () => currentData && download('taskhive-chart.json', 'application/json', JSON.stringify(currentData, null, 2)); render();
 }
 
-async function renderWebAi() {
-  title.textContent = '浏览器'; badge.textContent = '';
-  state.unsubscribeWebAiState?.();
-  let preferences = await window.taskhive.browserPreferences();
-  await showPluginSurface(`<section class="browser-surface"><div class="browser-chrome"><div class="browser-tabs-row"><div id="web-ai-tabs" class="browser-tabs" role="tablist" aria-label="浏览器标签页"></div><button class="browser-icon-button" id="web-ai-new-window" type="button" aria-label="新建标签页" title="新建豆包标签页">＋</button><span id="web-ai-status" class="browser-status">网页登录由各站点管理</span></div><div class="browser-nav-row" role="toolbar" aria-label="浏览器导航"><button class="browser-icon-button" id="web-ai-back" type="button" aria-label="后退" title="后退" disabled>←</button><button class="browser-icon-button" id="web-ai-forward" type="button" aria-label="前进" title="前进" disabled>→</button><button class="browser-icon-button" id="web-ai-reload" type="button" aria-label="刷新网页" title="刷新网页" disabled>↻</button><button class="browser-icon-button" id="web-ai-home" type="button" aria-label="打开主页" title="打开自定义主页">⌂</button><form id="web-ai-address-form" class="browser-address-form"><span class="browser-security-mark" aria-hidden="true">⌾</span><input id="web-ai-address" aria-label="网页地址" autocomplete="off" spellcheck="false" placeholder="输入网址"><button class="browser-address-action" id="web-ai-bookmark-current" type="button" aria-label="收藏当前页面" title="收藏当前页面">☆</button></form><select id="web-ai-bookmarks" aria-label="收藏夹" title="收藏夹"></select><button class="browser-icon-button" id="web-ai-open-bookmark" type="button" aria-label="打开收藏页面" title="打开所选收藏">↗</button><button class="browser-icon-button" id="web-ai-remove-bookmark" type="button" aria-label="删除收藏" title="删除所选自定义收藏">×</button><button class="browser-icon-button" id="web-ai-set-home" type="button" aria-label="设为主页" title="将当前页面设为浏览器主页">◎</button></div></div><div class="browser-empty">正在打开豆包…</div></section>`);
-  let browserState = { activeId: null, windows: [] };
-  const activeTab = () => browserState.windows.find((item) => item.id === browserState.activeId) || null;
-  const renderState = (next) => {
-    if (!next || !$('#web-ai-tabs')) return;
-    browserState = next;
-    const tabs = $('#web-ai-tabs');
-    tabs.innerHTML = next.windows.map((item) => `<button class="browser-tab ${item.id === next.activeId ? 'active' : ''}" type="button" role="tab" aria-selected="${item.id === next.activeId}" data-web-tab="${escapeHtml(item.id)}"><span class="browser-tab-title">${escapeHtml(item.title || item.providerName || '新标签页')}</span>${item.loading ? '<span class="browser-tab-loading" aria-label="正在加载"></span>' : ''}<span class="browser-tab-close" data-web-close="${escapeHtml(item.id)}" role="button" aria-label="关闭标签页">×</span></button>`).join('');
-    const active = activeTab();
-    $('#web-ai-address').value = active?.url || '';
-    $('#web-ai-back').disabled = !active?.canGoBack;
-    $('#web-ai-forward').disabled = !active?.canGoForward;
-    $('#web-ai-reload').disabled = !active;
-    const bridgeText = {
-      opening: ' · 正在打开模型',
-      'waiting-login': ' · 请在页面完成登录',
-      submitting: ' · 正在提交问题',
-      generating: ' · 已返回对话，正在生成',
-      completed: ' · 回复已回传对话',
-      failed: ` · 请求失败${next.bridge?.code ? `（${next.bridge.code}）` : ''}`,
-    }[next.bridge?.state] || '';
-    $('#web-ai-status').textContent = active ? `${active.providerName} · ${next.windows.length} 个标签页${active.loading ? ' · 正在加载' : ''}${bridgeText}` : `暂无标签页${bridgeText}`;
-    tabs.querySelectorAll('[data-web-tab]').forEach((button) => { button.onclick = async (event) => { const closeId = event.target?.dataset?.webClose; if (closeId) { event.stopPropagation(); renderState(await window.taskhive.closeWebAiWindow(closeId)); return; } renderState(await window.taskhive.switchWebAiWindow(button.dataset.webTab)); }; });
-  };
-  const refresh = async () => renderState(await window.taskhive.listWebAiWindows());
-  const openUrl = async (url, newWindow = false) => { $('#web-ai-status').textContent = '正在打开网页…'; try { renderState(await window.taskhive.openWebAi({ providerId: 'doubao', url, newWindow })); } catch (error) { $('#web-ai-status').textContent = `打开失败：${error.message}`; } };
-  const renderBookmarks = () => {
-    const select = $('#web-ai-bookmarks');
-    select.innerHTML = preferences.bookmarks.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.title)}</option>`).join('');
-    $('#web-ai-remove-bookmark').disabled = !preferences.bookmarks.length || preferences.bookmarks.find((item) => item.id === select.value)?.builtin === true;
-  };
-  state.unsubscribeWebAiState = window.taskhive.onWebAiState?.(renderState) || null;
-  renderBookmarks();
-  $('#web-ai-new-window').onclick = () => openUrl(preferences.homepage, true);
-  $('#web-ai-home').onclick = () => openUrl(preferences.homepage, false);
-  $('#web-ai-open-bookmark').onclick = () => { const item = preferences.bookmarks.find((entry) => entry.id === $('#web-ai-bookmarks').value); if (item) void openUrl(item.url, false); };
-  $('#web-ai-bookmarks').onchange = () => { const item = preferences.bookmarks.find((entry) => entry.id === $('#web-ai-bookmarks').value); $('#web-ai-remove-bookmark').disabled = !item || item.builtin === true; };
-  $('#web-ai-bookmark-current').onclick = async () => { const active = activeTab(); if (!active?.url) return; preferences = await window.taskhive.addBrowserBookmark({ title: active.title || active.providerName, url: active.url }); renderBookmarks(); $('#web-ai-status').textContent = '当前页面已加入收藏夹'; };
-  $('#web-ai-remove-bookmark').onclick = async () => { const id = $('#web-ai-bookmarks').value; if (!id) return; preferences = await window.taskhive.removeBrowserBookmark(id); renderBookmarks(); $('#web-ai-status').textContent = '自定义收藏已删除'; };
-  $('#web-ai-set-home').onclick = async () => { const active = activeTab(); if (!active?.url) return; preferences = await window.taskhive.setBrowserHomepage(active.url); $('#web-ai-status').textContent = '当前页面已设为浏览器主页'; };
-  $('#web-ai-back').onclick = async () => renderState(await window.taskhive.commandWebAi({ id: browserState.activeId, command: 'back' }));
-  $('#web-ai-forward').onclick = async () => renderState(await window.taskhive.commandWebAi({ id: browserState.activeId, command: 'forward' }));
-  $('#web-ai-reload').onclick = async () => renderState(await window.taskhive.commandWebAi({ id: browserState.activeId, command: activeTab()?.loading ? 'stop' : 'reload' }));
-  $('#web-ai-address-form').onsubmit = async (event) => { event.preventDefault(); if (!browserState.activeId) return; $('#web-ai-status').textContent = '正在打开网页…'; try { renderState(await window.taskhive.navigateWebAi({ id: browserState.activeId, url: $('#web-ai-address').value })); } catch (error) { $('#web-ai-status').textContent = `地址无法打开：${error.message}`; } };
-  const existing = await window.taskhive.listWebAiWindows();
-  if (existing.windows.length) renderState(existing); else await openUrl(preferences.homepage, true);
-}
-
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char])); }
 
 function selectSurface(kind) {
@@ -3283,7 +3224,6 @@ function selectSurface(kind) {
     if (kind !== requestedSurface) return;
     setActiveNav(kind);
     if (kind !== 'codesys') await teardownCodesysSurface();
-    if (kind !== 'web-ai') { state.unsubscribeWebAiState?.(); state.unsubscribeWebAiState = null; }
     if (kind === 'chat') await renderChat();
     else if (kind === 'codesys') await renderCodesys();
     else if (kind === 'packages') await renderPackages();
@@ -3294,7 +3234,6 @@ function selectSurface(kind) {
                                                       // 决策/流程/经验 全是「0 张」），把新视图整个遮住 ——
                                                       // 用户看到的就是"知识库显示不对"。回到 chat 即露出 DSH 视图。
     else if (kind === 'charts') await renderCharts();
-    else if (kind === 'web-ai') await renderWebAi();
     else if (kind === 'settings') await renderSettings();
     else await renderSimple(kind);
     log(`切换到${document.title}`);

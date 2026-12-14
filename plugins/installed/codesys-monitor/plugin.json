@@ -34,7 +34,6 @@
         "login",
         "logout",
         "download",
-        "online-change",
         "write-variable",
         "start",
         "stop",

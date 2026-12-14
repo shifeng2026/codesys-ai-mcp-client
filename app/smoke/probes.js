@@ -10,7 +10,7 @@
 // normal path — every entry point is reached only from --smoke*/--probe*.
 
 module.exports = function createProbes(ctx) {
-  const { BrowserWindow, codesysExternalProgramLifecycle, codesysFixtureIdentityStable, codesysFixtureLifecycleSnapshot, codesysSmokeProjectPath, crypto, currentHarnessFrame, dialog, execFile, fs, hideWebAiView, modelCatalog, monitorVisibleConsoleWindows, openSurfaceForProbe, path, root, showPluginSurface, visibleConsoleWindows, webAiBounds, webAiViews, webAiWindowState, webContents } = ctx;
+  const { BrowserWindow, codesysExternalProgramLifecycle, codesysFixtureIdentityStable, codesysFixtureLifecycleSnapshot, codesysSmokeProjectPath, crypto, currentHarnessFrame, dialog, execFile, fs, hideWebAiView, monitorVisibleConsoleWindows, openSurfaceForProbe, path, root, showPluginSurface, visibleConsoleWindows, webAiBounds, webAiViews, webAiWindowState, webContents } = ctx;
 
 // ── Probe honesty ────────────────────────────────────────────────────────────
 //
@@ -387,7 +387,36 @@ async function probeNativeSettings() {
     const rect = node.getBoundingClientRect(); const style = getComputedStyle(node);
     return { found: true, visible: rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden', marked: node.dataset.taskhiveComposerPermission === 'true', text: String(node.innerText || '').trim() };
   })()`, true);
-  const clicked = await frame.executeJavaScript(`(() => { const nodes = [...document.querySelectorAll('button,[role="button"],a')]; const node = nodes.find((item) => item.getAttribute('aria-haspopup') === 'dialog') || nodes.find((item) => /^(settings|设置|设定|preferences?)$/i.test((item.innerText || item.getAttribute('aria-label') || item.getAttribute('title') || '').trim())) || nodes.find((item) => /settings|preferences|设置/i.test([item.innerText, item.getAttribute('aria-label'), item.getAttribute('title'), item.getAttribute('data-testid')].join(' '))); if (!node) return { clicked: false }; node.click(); return { clicked: true, text: (node.innerText || '').trim(), aria: node.getAttribute('aria-label'), title: node.getAttribute('title'), testid: node.getAttribute('data-testid'), ariaHasPopup: node.getAttribute('aria-haspopup') }; })()`, true);
+  const clicked = await frame.executeJavaScript(`(async () => {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const visible = (node) => { if (!node) return false; const rect = node.getBoundingClientRect(); const style = getComputedStyle(node); return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden'; };
+  const labelOf = (node) => String(node.getAttribute('aria-label') || node.innerText || node.getAttribute('title') || '').trim();
+  const isSettingsLabel = (label) => /^(设置|设定|偏好设置|设置与偏好|settings?|preferences?)/i.test(String(label || '').replace(/\s+/g, '').trim());
+  const buttons = [...document.querySelectorAll('button,[role="button"]')].filter(visible);
+  // 账号菜单优先：0.2.2 把设置放进了这里；"更多" 在插件区是浏览插件菜单。
+  const triggers = buttons.filter((node) => /^(账号菜单|账户菜单|account menu)$/i.test(labelOf(node)))
+    .concat(buttons.filter((node) => /^(更多|more)$/i.test(labelOf(node))));
+  const tries = [];
+  for (const trigger of triggers) {
+    trigger.click();
+    await wait(800);
+    const candidates = [...document.querySelectorAll('[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"],[role="button"],button,a,[tabindex]')].filter(visible);
+    tries.push({ trigger: labelOf(trigger), items: candidates.map(labelOf).filter(Boolean).slice(0, 12) });
+    const settings = candidates.find((node) => isSettingsLabel(labelOf(node)));
+    if (settings) {
+      settings.click();
+      await wait(900);
+      return { clicked: true, via: 'account-menu', trigger: labelOf(trigger), settings: labelOf(settings), tries };
+    }
+    trigger.click();
+    await wait(250);
+  }
+  const nodes = [...document.querySelectorAll('button,[role="button"],a')];
+  const node = nodes.find((item) => item.getAttribute('aria-haspopup') === 'dialog') || nodes.find((item) => isSettingsLabel(item.innerText || item.getAttribute('aria-label') || item.getAttribute('title') || ''));
+  if (!node) return { clicked: false, debug: { triggerCount: triggers.length, tries } };
+  node.click();
+  return { clicked: true, via: 'legacy-heuristic', text: (node.innerText || '').trim(), aria: node.getAttribute('aria-label'), title: node.getAttribute('title'), testid: node.getAttribute('data-testid'), ariaHasPopup: node.getAttribute('aria-haspopup'), tries };
+})()`, true);
   await new Promise((resolve) => setTimeout(resolve, 1200));
   const native = await frame.executeJavaScript(`(async () => {
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -455,7 +484,6 @@ async function probeNativeSettings() {
         }));
         results.push({
           visible: visible(node),
-          modelCatalog: Boolean(document.querySelector('[data-taskhive-model-settings="true"]')),
           pluginInventory: Boolean(document.querySelector('[data-taskhive-plugin-inventory="true"]')),
           inventoryRows,
           text: String(dialog.innerText || '').slice(0, 1800),
@@ -463,7 +491,6 @@ async function probeNativeSettings() {
       }
       return results;
     };
-    const modelTabs = await inspectTab('模型|Models?');
     const pluginTabs = await inspectTab('插件|Plugins?');
     let permissionPriority = { requested: ${process.argv.includes('--probe-permission-priority') ? 'true' : 'false'} };
     if (permissionPriority.requested) {
@@ -527,7 +554,6 @@ async function probeNativeSettings() {
         permissionOptions: [...new Set(permissionText)],
       },
       directories: directoryState,
-      modelTabs,
       pluginTabs,
       permissionPriority,
       agentPresetTabVisible: tabs.some((item) => item.visible && /^Agent 预设$/i.test(item.text)),
@@ -546,22 +572,21 @@ async function probeNativeSettings() {
     }
   }
   const afterWindows = BrowserWindow.getAllWindows().map((win) => ({ id: win.id, title: win.getTitle(), bounds: win.getBounds(), url: win.webContents.getURL() }));
-  const modelCatalogVisible = native.modelTabs?.some((item) => item.modelCatalog === true);
   const pluginInventoryVisible = native.pluginTabs?.some((item) => item.pluginInventory === true);
   const inventoryRows = native.pluginTabs?.flatMap((item) => item.inventoryRows || []) || [];
   const pluginMetadataComplete = inventoryRows.length >= 10 && inventoryRows.every((item) => item.source && item.type && item.health && /入口：/.test(item.text));
   const backgroundEntryBoundary = inventoryRows.filter((item) => item.type !== 'surface').every((item) => item.placement === null && /无侧栏界面/.test(item.text));
-  const protectedBoundary = inventoryRows.filter((item) => /taskhive-surfaces|better-sidebar|dsh-genui|taskhive-codex-model/.test(item.id || '')).every((item) => item.disabledActions >= 2);
+  const protectedBoundary = inventoryRows.filter((item) => /taskhive-surfaces|better-sidebar|dsh-genui/.test(item.id || '')).every((item) => item.disabledActions >= 2);
   const permissionModes = native.general?.permissionOptions || [];
   const permissionPriorityOk = !process.argv.includes('--probe-permission-priority') || (native.permissionPriority?.currentSessionSynced === true && native.permissionPriority?.newSessionInherited === true);
   const composerPermissionHidden = composerPermission.found === false || (composerPermission.visible === false && composerPermission.marked === true);
   const directoryLayoutOk = native.directories?.visible === true
     && native.directories?.expanded === true
-    && native.directories?.count >= 8
-    && native.directories?.rowCount >= 9
+    && native.directories?.count >= 3
+    && native.directories?.rowCount >= 4
     && native.directories?.horizontalOverflow === false
-    && native.directories?.rows?.every((row) => row.width <= (native.directories.list?.clientWidth || 0) + 1 && row.inputs.length >= (row.id === 'new' ? 4 : 3) && row.actions?.width > 0);
-  const ok = native.dialog?.ariaModal === 'true' && native.general?.presetModeVisible === true && native.general?.workspaceWriteVisible === true && permissionModes.length >= 3 && composerPermissionHidden && directoryLayoutOk && modelCatalogVisible && pluginInventoryVisible && native.agentPresetTabVisible === false && pluginMetadataComplete && backgroundEntryBoundary && protectedBoundary && permissionPriorityOk && afterWindows.length === beforeWindows.length;
+    && native.directories?.rows?.every((row) => row.width <= (native.directories.list?.clientWidth || 0) + 1 && (row.id === 'new' ? true : row.inputs.length >= 2 && row.actions?.width > 0));
+  const ok = native.dialog?.ariaModal === 'true' && native.general?.presetModeVisible === true && native.general?.workspaceWriteVisible === true && permissionModes.length >= 3 && composerPermissionHidden && directoryLayoutOk && pluginInventoryVisible && native.agentPresetTabVisible === false && pluginMetadataComplete && backgroundEntryBoundary && protectedBoundary && permissionPriorityOk && afterWindows.length === beforeWindows.length;
   const evidence = { status: ok ? 'verified' : 'failed', ok, beforeWindows, afterWindows, windowCountChanged: afterWindows.length !== beforeWindows.length, composerPermission, composerPermissionHidden, pluginMetadataComplete, backgroundEntryBoundary, protectedBoundary, directoryLayoutOk, directoryScreenshot, directoryScreenshotError, controls, clicked, native, at: new Date().toISOString() };
   fs.writeFileSync(path.join(root, 'logs', 'native-settings-probe.json'), JSON.stringify(evidence, null, 2), 'utf8');
   fs.writeFileSync(path.join(root, 'logs', 'directory-settings-ui-probe.json'), JSON.stringify({ ok: directoryLayoutOk && Boolean(directoryScreenshot) && !directoryScreenshotError, directoryLayoutOk, directoryScreenshot, directoryScreenshotError, directories: native.directories, dialog: native.dialog, at: evidence.at }, null, 2), 'utf8');

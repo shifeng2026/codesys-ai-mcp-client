@@ -51,8 +51,8 @@ function clickButton ({ label, inSidebar = true, sessionRow = false }) {
     getAttribute: () => null,
     matches: (selector) => (sessionRow ? selector === SESSION_ROW_SELECTOR : false),
     closest: (selector) => {
-      // shard 80 的 LeftSurfaceActions 定义还在但**不再挂载**（80:301-306），所以真机 DOM 里
-      // 没有这个属性 —— 兜底那条早退对插件入口不成立，这正是 T197 成立的前提。
+      // 侧栏入口只剩原生 panellist 注册（旧的 LeftSurfaceActions 已删除），真机 DOM 里
+      // 没有重复入口属性 —— 兜底那条早退对插件入口不成立，这正是 T197 成立的前提。
       if (selector === '[data-taskhive-sidebar-plugins]') return null
       if (selector === '[role="dialog"][aria-modal="true"]') return null
       if (selector === '[data-session-id],[data-workspace-id]') return sessionRow ? { id: 'sidebar-column' } : null
@@ -87,12 +87,9 @@ function dispatchOneClick (target) {
     surfaceView: () => noop,
     surfaceIcon: noop,
     KnowledgeView: noop,
-    CodesysWorkbenchBoundary: noop, SessionRecordsPanel: noop, DirectorySettingsItem: noop,
-    ModelCatalogSection: noop, PluginInventoryTab: noop, LeftSurfaceActions: noop,
-    installWorkspaceGeometryBridge: () => noop,
+    CodesysWorkbenchBoundary: noop, SessionRecordsPanel: noop, DirectorySettingsItem: noop, PluginInventoryTab: noop, installWorkspaceGeometryBridge: () => noop,
     installCodesysTaskBridge: () => noop,
     installWebLoginCardBridge: () => noop,
-    installNativeModelMerge: () => true,
     installCodesysAiChat: () => noop,
     console,
   }

@@ -78,14 +78,9 @@ for (const test of tests) {
   const budget = TIMEOUT_OVERRIDES[test] || defaultTimeoutMs
   const startedAt = Date.now()
   // Pin every contract to the app root instead of whatever directory the caller
-  // happened to be in. `taskhive-codex-model` resolves its model catalog from
-  // `process.env.TASKHIVE_ROOT || process.cwd()`, so invoking this runner as
-  // `node resources/app/tests/run-contracts.js` from the checkout root made
-  // `model-adapter-compatibility-contract.js` fail with
-  //   LlmError: Catalog model unavailable: anthropic-api/claude-sonnet-4-5
-  // — a false failure that says nothing about the code under test. `npm test`
-  // already ran with the app root as cwd; this makes that implicit contract
-  // explicit and holds for any invocation path.
+  // happened to be in. Contracts resolve app-relative paths (profiles, plugins,
+  // fixtures) from `TASKHIVE_ROOT`/cwd, so invoking this runner from the checkout
+  // root must not change their meaning.
   const result = spawnSync(process.execPath, [join(__dirname, test)], {
     stdio: 'inherit',
     cwd: appRoot,

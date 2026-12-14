@@ -39,14 +39,13 @@ window.__ModuleLoader__.load({
       } catch { /* the bridge is unavailable in a plain browser preview */ }
       return taskhiveBrandIcon
     }
-    const configuredSurfaces = new Set((params.get('taskhiveEnabledSurfaces') || 'codesys,web-ai,knowledge,settings').split(',').filter(Boolean))
+    const configuredSurfaces = new Set((params.get('taskhiveEnabledSurfaces') || 'codesys,knowledge,settings').split(',').filter(Boolean))
     const fallbackDescriptors = [
       // Keep these aligned with plugins/catalog.json. Alpha.2 strips the host
       // query after authentication, so a first launch may need this fallback.
       // T102/T104：名字要和 plugins/catalog.json 一致 —— 这里漏改过一次，
       // 结果是"宿主参数被剥离的首启动"仍然显示旧名字。
       { id: 'codesys', pluginId: 'codesys-monitor', title: 'CODESYS', placement: 'left', kind: 'surface', visible: true },
-      { id: 'web-ai', pluginId: 'web-ai', title: '浏览器', placement: 'left', kind: 'surface', visible: true },
       { id: 'knowledge', pluginId: 'knowledge-base', title: '知识库', placement: 'left', kind: 'surface', visible: true },
     ]
     let descriptors = fallbackDescriptors

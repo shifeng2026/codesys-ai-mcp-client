@@ -15,7 +15,6 @@ const ROOT_ANCHORS = [
   '/knowledge/',
   '/repositories/',
   '/models/',
-  '/video-models/',
   '/tools/',
 ];
 

@@ -296,10 +296,7 @@
       // 目标回填进 ready.targetSource（见 openOnlineSession），所以「已绑定」不会
       // 因为进程空闲退出就凭空消失。
       const [onlineTargetSourceState, setOnlineTargetSource] = React.useState('')
-      const [targetDraft, setTargetDraft] = React.useState({ gatewayName: '', gatewayGuid: '', address: '', ipAddress: '', port: '' })
-      // IP 直连的输入框现在长在「扫描设备」面板里（不需要先扫描，填完直接用）。
-      // 目标面板那边只剩"网关 + 节点地址"，不再有寻址方式开关 —— 两处入口会互相打架。
-      const [ipDraft, setIpDraft] = React.useState({ ipAddress: '', port: '' })
+      const [targetDraft, setTargetDraft] = React.useState({ gatewayName: '', gatewayGuid: '', address: '' })
       const [targetBusy, setTargetBusy] = React.useState(false)
       // CODESYS' own "scan network": the gateway discovers controllers and we list
       // them, so the operator picks a real device instead of typing an address.
@@ -406,6 +403,67 @@
       const inlineLineCacheRef = React.useRef(new Map())
       const lastUserActivityRef = React.useRef(0)
       const rootRef = React.useRef(null)
+      // 顶栏动作条：宽度不足 710px 时，按“靠前的按钮优先显示文字”的原则逐键展开，
+      // 而不是全部退成图标后留下整片空白（用户本轮报障）。测量在布局阶段完成，
+      // 不 setState，不增加渲染循环。
+      const projectActionsRef = React.useRef(null)
+      const actionLabelExpansionKeyRef = React.useRef('')
+      const applyActionLabelExpansion = React.useCallback(() => {
+        const bar = projectActionsRef.current
+        if (!bar) return
+        const buttons = Array.from(bar.querySelectorAll('.taskhive-codesys-action'))
+        if (!buttons.length) return
+        // 在线值每 1.5 秒会让整个组件重渲染一次；这里先做零布局读取的指纹判断，
+        // 宽度/按钮文案都没变就直接返回，避免每帧强制样式重算。
+        const expansionKey = `${bar.clientWidth}|${buttons.length}|${buttons.map((button) => String(button.querySelector('.taskhive-codesys-action-label')?.textContent || '')).join(',')}`
+        if (actionLabelExpansionKeyRef.current === expansionKey) return
+        actionLabelExpansionKeyRef.current = expansionKey
+        for (const button of buttons) button.classList.remove('is-label-expanded')
+        const barStyle = window.getComputedStyle(bar)
+        const gap = Number.parseFloat(barStyle.columnGap || barStyle.gap) || 4
+        const available = Math.max(0, bar.clientWidth - 2)
+        const ICON_ONLY_WIDTH = 26
+        const base = buttons.length * ICON_ONLY_WIDTH + Math.max(0, buttons.length - 1) * gap
+        if (available <= base) return
+        const canvas = document.createElement('canvas')
+        const context = canvas.getContext('2d')
+        if (!context) return
+        const sampleLabel = buttons[0].querySelector('.taskhive-codesys-action-label') || buttons[0]
+        const labelStyle = window.getComputedStyle(sampleLabel)
+        context.font = labelStyle.font || `${labelStyle.fontWeight} ${labelStyle.fontSize} ${labelStyle.fontFamily}`
+        let used = 0
+        let limit = 0
+        for (const button of buttons) {
+          const label = button.querySelector('.taskhive-codesys-action-label')
+          if (!label) { limit += 1; continue }
+          const textWidth = Math.ceil(context.measureText(String(label.textContent || '')).width)
+          const expandedWidth = Math.max(ICON_ONLY_WIDTH, textWidth + 14)
+          const extra = expandedWidth - ICON_ONLY_WIDTH
+          if (used + extra + 4 > available - base) break
+          used += extra
+          limit += 1
+        }
+        buttons.forEach((button, index) => { button.classList.toggle('is-label-expanded', index < limit) })
+      }, [])
+      React.useLayoutEffect(() => { applyActionLabelExpansion() })
+      React.useEffect(() => {
+        const bar = projectActionsRef.current
+        if (!bar || typeof ResizeObserver === 'undefined') return undefined
+        let frame = 0
+        const schedule = () => {
+          if (frame) return
+          frame = window.requestAnimationFrame(() => { frame = 0; applyActionLabelExpansion() })
+        }
+        const observer = new ResizeObserver(schedule)
+        observer.observe(bar)
+        if (bar.parentElement) observer.observe(bar.parentElement)
+        window.addEventListener('resize', schedule)
+        return () => {
+          if (frame) window.cancelAnimationFrame(frame)
+          observer.disconnect()
+          window.removeEventListener('resize', schedule)
+        }
+      }, [applyActionLabelExpansion])
       const objectsRef = React.useRef([])
       const sessionIdRef = React.useRef('')
       const jobIdRef = React.useRef('')
@@ -625,6 +683,60 @@
       }
       const applyAgentProposalRef = React.useRef(null)
       applyAgentProposalRef.current = applyAgentProposal
+
+      // ── AI 请求的 PLC 在线动作：人工确认后复用既有执行路径 ──────────────────────
+      // 服务端工具只排队；这里领到请求后**先弹人工确认**，确认通过后再调用与按钮
+      // 完全相同的 runOnline / runDangerousOnline（arm、preflight、确认词、审计都
+      // 在原路径里）。不新增执行器、不新增授权中心、不自动执行。
+      const runOnlineRef = React.useRef(null)
+      const runDangerousOnlineRef = React.useRef(null)
+      const appliedOnlineActionIdsRef = React.useRef(new Set())
+      const ONLINE_ACTION_DANGER_COPY = {
+        'online-reset': {
+          capability: 'reset',
+          title: '复位设备（危险 · AI 请求）',
+          lines: [
+            '复位会重启控制器上的应用；冷复位（Cold）会清空保持变量，原始复位（Original）会恢复初值。',
+            '如果设备正在运行、或机械停在受力位置，复位可能造成意外动作。',
+          ],
+          confirmLabel: '复位',
+          phrase: CODESYS_HARD_GATE_PHRASE.reset,
+        },
+        'online-write': {
+          capability: 'write-variable',
+          title: '在线写变量（危险 · AI 请求）',
+          lines: [
+            '逐条填写「表达式 = 目标值」。写完之后**不会**保持不变——程序下一周期会用自己的值覆盖它。',
+            '如果写的是设定点/使能/命令字，机械可能立刻动作。',
+          ],
+          confirmLabel: '写入',
+          phrase: CODESYS_HARD_GATE_PHRASE['write-variable'],
+        },
+        'online-force': {
+          capability: 'force',
+          title: '强制变量（Force · 最危险 · AI 请求）',
+          lines: [
+            '强制会**覆盖程序输出**：即使程序把输出算成 FALSE，强制 TRUE 就是 TRUE。',
+            '这是最容易撞机的一项。用完请立刻点「取消强制」，不要把它留在设备上过夜。',
+          ],
+          confirmLabel: '强制',
+          phrase: CODESYS_HARD_GATE_PHRASE.force,
+        },
+      }
+      const reportOnlineActionResult = async (activeSession, requestId, action, outcome = {}) => {
+        if (!activeSession || !requestId) return
+        try {
+          await codesysWorkbenchApi('online-action-result', {
+            sessionId: activeSession,
+            requestId,
+            action,
+            status: String(outcome.status || (outcome.ok === true ? 'executed' : 'failed')),
+            ok: outcome.ok === true,
+            result: outcome.value && typeof outcome.value === 'object' ? outcome.value : null,
+            error: outcome.error ? String(outcome.error?.message || outcome.error).slice(0, 2000) : '',
+          })
+        } catch { /* the host may be restarting; the AI poll reports the request as unknown then */ }
+      }
       const claimPendingProposal = async (options = {}) => {
         const activeSession = sessionIdRef.current
         if (!activeSession) return
@@ -674,6 +786,74 @@
             setStatus('已切换工程，此前的提案不再适用；如需继续请让 AI 重新生成')
           } else if (unboundProposals > 0) {
             setStatus('工作台还没有绑定工程，此前的提案不再适用；如需继续请让 AI 重新生成')
+          }
+          // AI 请求的在线动作：与提案共用同一条领取节拍，但必须先过人工确认。
+          // 确认后走 runOnline / runDangerousOnline（与按钮同一条执行路径）。
+          const onlineActions = Array.isArray(value?.onlineActions) ? value.onlineActions : []
+          for (const request of onlineActions) {
+            const requestId = String(request?.requestId || '')
+            const action = String(request?.action || '')
+            if (!requestId || !action) continue
+            if (appliedOnlineActionIdsRef.current.has(requestId)) continue
+            appliedOnlineActionIdsRef.current.add(requestId)
+            const createdMs = Date.parse(String(request?.createdAt || ''))
+            if (Number.isFinite(createdMs) && Date.now() - createdMs > 5 * 60 * 1000) {
+              void reportOnlineActionResult(activeSession, requestId, action, { status: 'expired', ok: false, error: '请求已过期（超过 5 分钟未确认）' })
+              continue
+            }
+            if (!jobIdRef.current) {
+              void reportOnlineActionResult(activeSession, requestId, action, { status: 'rejected', ok: false, error: '工作台还没有绑定工程' })
+              setStatus('AI 请求的在线动作被拒绝：工作台还没有绑定工程。')
+              continue
+            }
+            const label = String(request?.label || action)
+            const reason = String(request?.reason || '').trim()
+            // 用插件自己的对话框（T094 口径：不许原生 alert/confirm）。
+            const message = `${reason ? `原因：${reason}\n\n` : ''}确认后立即执行；选择「拒绝」则拒绝该请求。`
+            let approved = false
+            try {
+              approved = await showTaskHiveDialog({
+                title: `AI 请求执行 PLC 在线动作：${label}`,
+                message,
+                confirm: true,
+                acceptLabel: '执行',
+                cancelLabel: '拒绝',
+                danger: true,
+              }) === true
+            } catch { approved = false }
+            if (!approved) {
+              void reportOnlineActionResult(activeSession, requestId, action, { status: 'rejected', ok: false, error: '用户在工作台拒绝了该请求' })
+              setStatus(`已拒绝 AI 请求的在线动作：${label}`)
+              continue
+            }
+            const onOutcome = (outcome) => { void reportOnlineActionResult(activeSession, requestId, action, outcome) }
+            const danger = ONLINE_ACTION_DANGER_COPY[action]
+            const executor = danger ? runDangerousOnlineRef.current : runOnlineRef.current
+            if (typeof executor !== 'function') {
+              void reportOnlineActionResult(activeSession, requestId, action, { ok: false, status: 'failed', error: '工作台在线执行器尚未就绪，请重新请求' })
+              continue
+            }
+            if (danger) {
+              // 写值 / 复位 / Force：仍然由现有危险弹窗收逐字确认词与参数（人输入）。
+              runDangerousOnlineRef.current?.(action, danger.capability, {
+                title: danger.title,
+                lines: [...danger.lines, `AI 请求原因：${reason || '（未说明）'}`],
+                confirmLabel: danger.confirmLabel,
+                phrase: danger.phrase,
+              }, {
+                assignments: Array.isArray(request?.input?.assignments) ? request.input.assignments : null,
+                resetOption: request?.input?.resetOption,
+                forceKill: request?.input?.forceKill,
+                onOutcome,
+              })
+            } else {
+              runOnlineRef.current?.(action, {
+                assignments: Array.isArray(request?.input?.assignments) ? request.input.assignments : undefined,
+                resetOption: request?.input?.resetOption,
+                forceKill: request?.input?.forceKill,
+                onOutcome,
+              })
+            }
           }
         } finally {
           claimInFlightRef.current = false
@@ -1244,7 +1424,10 @@
       const recordCapabilityBuild = (value) => {
         capabilityBuildRef.current = { ...(capabilityBuildRef.current || {}), ...value, scope: 'build', updatedAt: new Date().toISOString() }
       }
-      const runCompile = async (mode = 'build') => {
+      // 默认走**全量重建**（用户裁决：写盘后验证 / 下载前放行必须可解析、可复现）。
+      // 增量 build 只保留给 Shift+点击做快速语法自检：它在"工程已打开且已编译"时
+      // 可能零输出（CODESYS 不打印汇总行），TaskHive 按契约就会显示「未知」。
+      const runCompile = async (mode = 'rebuild') => {
         if (busy || !jobId) return
         const endConflictingWork = beginConflictingWork()
         setBusy(true)
@@ -1330,6 +1513,10 @@
           setCompileReport(report)
           if (report.errorCount > 0 || report.warningCount > 0) setCompileOpen(true)
           setStatus(`已批量写入 ${active.written} 个对象并提交回源工程 · 后台编译完成${durationMs ? `（${(durationMs / 1000).toFixed(1)} 秒）` : ''} · Build ${compileCountText(report)} · 可使用恢复基线回滚`)
+          // 后台编译"完成"却没有可解析的汇总（Build 未知）⇒ 同样不能当成结论：自动补一次全量 rebuild。
+          if (report.errorCount === null || report.errorCount === undefined || report.warningCount === null || report.warningCount === undefined) {
+            setTimeout(() => { void runCompile('rebuild') }, 0)
+          }
           return
         }
         if (state === 'failed') {
@@ -1343,7 +1530,9 @@
           // 引擎丢了这份后台任务（作业被清理、进程重启）⇒ 如实说"拿不到结果"，不假装编译通过。
           stopDeferredBuildWatch()
           recordCapabilityBuild({ state: 'unavailable', mode: 'build', jobId: active.jobId, buildId: active.buildId, written: active.written, error: `拿不到后台编译结果（${state || 'no-status'}）` })
-          setStatus(`已写入 ${active.written} 个对象并提交回源工程，但拿不到后台编译结果（${state || 'no-status'}） · 可点「编译」重来一次，恢复基线仍可用`)
+          setStatus(`已写入 ${active.written} 个对象并提交回源工程，但拿不到后台编译结果（${state || 'no-status'}） · 已自动补一次全量重建 rebuild（结果稍后进编译输出），恢复基线仍可用`)
+          // 拿不到后台编译结果 ≠ 编译通过：写入已落盘，自动补一次全量 rebuild 拿到可解析的结论。
+          setTimeout(() => { void runCompile('rebuild') }, 0)
           return
         }
         // state === 'running'：1 秒后再看一次，且始终只有一个在途请求。
@@ -1613,7 +1802,10 @@
             // 计数口径与编译面板**共用同一处**（`summarizeCompilePayload` + `compileCountLabel`）：
             // 写入这一趟的编译也是编译，同样不许把"已经显示出来的条数"当成总数。
             const report = summarizeCompilePayload(writeResult?.payload, 'build')
-            if (Array.isArray(writeResult?.payload?.messages)) {
+            // 本次回报里到底有没有**编译证据**：不仅是"有没有 messages 字段"，
+            // 空数组也等于没编译（CODESYS 真编译过一定会打印开始/汇总等 Info 行）。
+            const hasCompileEvidence = Array.isArray(writeResult?.payload?.messages) && writeResult.payload.messages.length > 0
+            if (hasCompileEvidence) {
               const messages = codesysCapabilityMessages(report.messages)
               recordCapabilityBuild({ state: 'done', mode: 'build', jobId, buildId: '', written: writtenCount, errorCount: report.errorCount, warningCount: report.warningCount, infoCount: report.infoCount, errorLabel: compileCountLabel(report.errorCount, report, 'error'), warningLabel: compileCountLabel(report.warningCount, report, 'warning'), messages: messages.kept, omitted: messages.omitted, error: '' })
               setCompileReport(report)
@@ -1622,8 +1814,17 @@
               // 连 messages 都没有的回报：计数取自引擎的结构化字段（解析不出就是"未知"，不是 0），
               // 并且**不**伪造一个空的编译面板出来。
               recordCapabilityBuild({ state: 'done', mode: 'build', jobId, buildId: '', written: writtenCount, durationMs: Number(timing.total) || 0, errorCount: report.errorCount, warningCount: report.warningCount, infoCount: report.infoCount, errorLabel: compileCountLabel(report.errorCount, report, 'error'), warningLabel: compileCountLabel(report.warningCount, report, 'warning'), messages: [], omitted: 0, error: '' })
+              // 现场（2026-11-07 实测）：确认写入发的是 `apply-and-build` + `deferBuild:true`，
+              // 但引擎这一版把它落成 `build:false` —— 既没回 `buildId`（后台编译没排上），
+              // 这次回报里也没有 `messages`（压根没编译）。于是"已落盘"成立、"编译结果"不存在，
+              // 界面只能显示「未知」。写入已经成功，不能让「未知」成为结论：延后一拍自动补一次
+              // **全量 rebuild**，结果照旧进编译面板。延后是因为本函数 `finally` 里才
+              // `setBusy(false)`，而 `runCompile` 开头对 busy 会直接返回。
+              setTimeout(() => { void runCompile('rebuild') }, 0)
             }
-            setStatus(`已批量写入 ${writtenCount} 个对象 · 单次 ScriptEngine 完成写入+离线编译${timingText} · Build ${compileCountText(report)} · 项目树已用绿色标记本次写入${treeReady ? '' : ' · 工程树已单独重读'} · 可使用恢复基线回滚`)
+            setStatus(hasCompileEvidence
+              ? `已批量写入 ${writtenCount} 个对象 · 单次 ScriptEngine 完成写入+离线编译${timingText} · Build ${compileCountText(report)} · 项目树已用绿色标记本次写入${treeReady ? '' : ' · 工程树已单独重读'} · 可使用恢复基线回滚`
+              : `已批量写入 ${writtenCount} 个对象 · 已落盘并提交回源工程${timingText} · 写盘后没有可解析的编译结果，已自动触发全量重建 rebuild（结果稍后进编译输出）· 项目树已用绿色标记本次写入${treeReady ? '' : ' · 工程树已单独重读'}`)
           }
           // 展示层（抽屉）：写入成功 ⇒ 收起"上次失败"那件事（空闲时那一行也就整个消失）。
           setWritePhase('idle'); setWriteFailureDetail('')
@@ -1814,20 +2015,17 @@
       // 在线进程重启后会回填到 ready.targetSource —— 所以这里的"已绑定"是持久的，
       // 不是"这次会话里点过一下"。
       const onlineTargetSource = onlineTargetSourceState || String(onlineReady?.targetSource || '')
-      const onlineBound = onlineTargetSource === 'scan' || onlineTargetSource === 'manual' || onlineTargetSource === 'ip'
+      const onlineBound = onlineTargetSource === 'scan' || onlineTargetSource === 'manual'
       const onlineBoundLabel = onlineReady?.boundTargetError
         ? '绑定未生效'
         : (onlineBound ? '已绑定' : '扫描设备')
       const onlineTargetSourceLabel = onlineBound
-        ? (onlineTargetSource === 'ip'
-          ? '已绑定（IP 直连）'
-          : (onlineTargetSource === 'manual' ? '已绑定（本次手动填写）' : '已绑定（本次扫描选择）'))
+        ? (onlineTargetSource === 'manual' ? '已绑定（本次手动填写）' : '已绑定（本次扫描选择）')
         : '工程配置'
       // 来源标注：工程里配置的目标必须写明"取自工程配置"，否则用户分不清"这是工程里
       // 写的那台"和"这是我这一次点着绑的那台"。绑定过时不再重复标注（「扫描设备」按钮
       // 自己就写着"已绑定"，chip 上再写一遍是废话）。
       const onlineTargetSourceNote = onlineBound ? '' : '取自工程配置'
-      const onlineTargetPicked = onlineConnected || Boolean(onlineReady)
       // 目标"读到了吗"：只有真的从工程副本里读出了东西（路由地址 / 设备识别 / 设备名 /
       // 网关）才算。未扫描、未登录时 `ready.target` 就是**工程里配置的目标**，所以这条
       // 让界面在用户还没做任何在线动作前就能显示"登录会作用到哪台设备"。
@@ -1835,9 +2033,15 @@
       const onlineProjectTargetRead = Boolean(onlineReady
         && (onlineAddress || onlineIdentity || onlineScannedName || onlineReady.deviceName || onlineGatewayChoices.length))
       const onlineTargetKnown = onlineBound || onlineProjectTargetRead
-      const onlineTargetSummary = onlineTargetPicked
-        ? `${onlineDeviceLabel}${onlineIpLabel && !/^未(配置|读到)/.test(onlineIpLabel) ? ` · ${onlineIpLabel}` : ''}`
-        : '未读取（点「扫描设备」读取并选择）'
+      // 绑定过的目标在退出登录/进程停止后仍然算“已选定”：不能用 onlineReady 是否
+      // 存在来判断，否则底部会从“已绑定”退回“未获取（点扫描设备）”（用户报障）。
+      const onlineTargetPicked = onlineBound || onlineConnected || Boolean(onlineReady)
+
+      const onlineTargetSummary = onlineBound && !onlineConnected && !onlineReady
+        ? '已绑定（目标详情在下次登录/扫描后显示）'
+        : (onlineTargetPicked
+          ? `${onlineDeviceLabel}${onlineIpLabel && !/^未(配置|读到)/.test(onlineIpLabel) ? ` · ${onlineIpLabel}` : ''}`
+          : '未读取（点「扫描设备」读取并选择）')
       const onlineTargetDetail = [
         `设备：${onlineTargetPicked ? onlineDeviceLabel : '未读取'}`,
         `设备标识：${onlineIdentity || '未读到'}`,
@@ -1921,12 +2125,24 @@
         targetAnnouncedRef.current = key
         setStatus(`在线目标：${onlineTargetSummary} · ${onlineTargetSourceLabel}（登录/下载都会作用到它；要更换请点「扫描设备」）`)
       }, [onlineBound, onlineTargetSource, onlineTargetSourceLabel, onlineTargetSummary])
+      const onlineStatusFailuresRef = React.useRef(0)
       const refreshOnline = async () => {
         try {
-          const value = await window.taskhive?.codesysOnlineStatus?.()
-          if (value) setOnlineState(value)
+          const value = await window.taskhive?.codesysOnlineStatus?.({ projectPath: sourcePath })
+          if (!value) { onlineStatusFailuresRef.current += 1; return null }
+          // 单次状态探测失败（引擎/worker 繁忙、命令队列竞争）不等于掉线：
+          // 保持上一次的真实状态，连续失败 3 次才显示为不可用。否则工作台会
+          // 在"掉线 → 下一次 8 秒轮询又连回来"之间反复闪（用户报障的正是这个）。
+          if (value.ok === false) {
+            onlineStatusFailuresRef.current += 1
+            if (onlineStatusFailuresRef.current >= 3) setOnlineState(value)
+            return value
+          }
+          onlineStatusFailuresRef.current = 0
+          setOnlineState(value)
           return value
         } catch {
+          onlineStatusFailuresRef.current += 1
           return null
         }
       }
@@ -1938,7 +2154,6 @@
         'online-login': '正在连接 PLC（首次会启动常驻在线进程，约 20–40 秒）',
         'online-logout': '正在断开 PLC',
         'online-download': '正在下载到 PLC（会停止设备上运行的应用，可能持续数分钟）',
-        'online-change': '正在执行在线修改（不中断运行改代码；失败会自动改为完整下载）',
         'online-start': '正在启动应用（机械可能立即动作）',
         'online-stop': '正在停止应用',
         'online-reset': '正在复位设备',
@@ -1947,14 +2162,17 @@
         'online-unforce': '正在取消全部强制',
       }
       const runOnline = async (action, options = {}) => {
-        if (onlineBusy || !jobId) return
+        const onOutcome = typeof options?.onOutcome === 'function' ? options.onOutcome : null
+        if (onlineBusy || !jobId) {
+          onOutcome?.({ ok: false, error: new Error('另一个在线动作正在执行，或工作台还没有绑定工程') })
+          return
+        }
         setOnlineBusy(true)
         onlineBusyRef.current = true
         const ONLINE_PENDING_LABEL = {
           'online-login': '正在连接 PLC…（首次会启动常驻在线进程，约 20–40 秒）',
           'online-logout': '正在断开 PLC…',
           'online-download': '正在下载到 PLC…（会停止设备上运行的应用，可能持续数分钟）',
-          'online-change': '正在执行在线修改…（不中断运行改代码；失败会自动改为完整下载）',
           'online-start': '正在启动应用…（机械可能立即动作）',
           'online-stop': '正在停止应用…',
           'online-reset': '正在复位设备…',
@@ -1973,7 +2191,7 @@
             await window.taskhive?.armCodesysOnline?.({
               projectPath: sourcePath,
               windowId: activeProject?.windowId || '',
-              capabilities: ['login', 'logout', 'download', 'online-change', 'write-variable', 'start', 'stop', 'reset', 'force'],
+              capabilities: ['login', 'logout', 'download', 'write-variable', 'start', 'stop', 'reset', 'force'],
             })
             current = await refreshOnline()
           }
@@ -1983,7 +2201,7 @@
             windowId: activeProject?.windowId || '',
             connected: current?.state?.connected === true,
             loggedIn: current?.state?.isLoggedIn === true,
-            // 'keep'（只登录、不传输）与 'transfer'（下载 / 在线修改建立的登录）在
+            // 'keep'（只登录、不传输）与 'transfer'（下载建立的登录）在
             // 应用层动作上待遇不同，见 codesys-online-authorization.js。
             loginMode: current?.state?.loginMode || '',
             assignments: Array.isArray(options.assignments) ? options.assignments : undefined,
@@ -2004,7 +2222,7 @@
             const loginPayload = value?.payload || {}
             const appLoggedIn = loginPayload.isLoggedIn === true || after?.state?.isLoggedIn === true
             if (appLoggedIn) {
-              setStatus(`已登录 PLC · ${after?.ready?.deviceName || '设备'} · 应用状态 ${stateText}（只登录、不传输；在线变量已开启，随登录自动显示：切到某个 POU，声明区/实现区里每个变量后面就是它此刻的当前值。启动/停止/复位/写变量/Force 仍需先「下载」）`)
+              setStatus(`已登录 PLC · ${after?.ready?.deviceName || '设备'} · 应用状态 ${stateText}（只登录、不传输；在线变量已开启，切到一个 POU 即可看到每个变量的当前值。启停/复位/写变量/Force 登录后即可操作；设备程序版本是否与当前工程一致见底部提示）`)
             } else {
               const reason = loginPayload.applicationLoginError
                 ? codesysOnlineErrorMessage(loginPayload.applicationLoginError)
@@ -2015,8 +2233,6 @@
             setStatus('已断开 PLC，在线会话与授权已结束。')
           } else if (action === 'online-download') {
             setStatus(`下载完成 · 目标 ${value?.target?.deviceName || '设备'} · 应用状态 ${stateText} · 登录状态 ${after?.state?.isLoggedIn ? '已登录' : '未登录'}`)
-          } else if (action === 'online-change') {
-            setStatus(`在线修改完成 · 应用状态 ${stateText}`)
           } else if (action === 'online-start') {
             setStatus(`已启动应用 · ${
               value?.before || '?'} → ${value?.after || stateText}`)
@@ -2033,7 +2249,10 @@
           } else {
             setStatus('在线动作已完成。')
           }
+          // AI 请求通道在这里拿到真实结果（按钮调用没有传 onOutcome，因此零影响）。
+          onOutcome?.({ ok: true, value, after })
         } catch (error) {
+          onOutcome?.({ ok: false, error })
           setStatus(`在线动作失败：${codesysOnlineErrorMessage(error)}`)
           await refreshOnline()
         } finally {
@@ -2044,44 +2263,66 @@
       }
 
       // 危险动作：先弹窗拿确认词与参数，再执行。
-      const runDangerousOnline = async (action, capability, copy) => {
-        if (onlineBusy || !jobId) return
-        // 只登录不传输（Keep）的会话够看在线值，但不够启停机械：那时连"设备里跑的
-        // 是哪一版程序"都没确认过。所以这里要求传输型登录（下载 / 在线修改）。
-        if (onlineState?.state?.isLoggedIn !== true) {
-          setStatus('尚未登录到应用：请先点「登录」（只登录、不传输）。')
-          return
+      const runDangerousOnline = async (action, capability, copy, options = {}) => {
+        const onOutcome = typeof options?.onOutcome === 'function' ? options.onOutcome : null
+        if (onlineBusy || !jobId) {
+          onOutcome?.({ ok: false, error: new Error('另一个在线动作正在执行，或工作台还没有绑定工程') })
+          return false
         }
-        if (onlineState?.state?.loginMode !== 'transfer') {
-          setStatus('当前是「只登录、不传输」的在线监视会话：启动/停止/复位/写变量/Force 需要先点「下载」或「在线修改」，以确认设备上的程序就是当前工程。')
-          return
+        // A1（用户裁决）：普通登录（Keep）后也允许直接启停/复位/写值/Force。
+        // 设备程序版本是否与当前工程一致改为界面上的非阻塞提示，不再用传输型登录拦截。
+        if (onlineState?.state?.isLoggedIn !== true) {
+          setStatus('尚未登录到应用：请先点「登录」。')
+          onOutcome?.({ ok: false, error: new Error('尚未登录到应用：请先点「登录」') })
+          return false
         }
         let assignmentRows = []
         if (capability === 'write-variable' || capability === 'force') {
           const lines = String(selected?.declaration || '').split('\n')
-          assignmentRows = codesysMonitorExpressions(selected?.declaration).map((name) => {
+          const declaredNames = codesysMonitorExpressions(selected?.declaration)
+          const currentFor = (name) => {
             const lineIndex = lines.findIndex((line) => codesysMonitorExpressionForLine(line) === name)
-            return {
-              expression: name,
-              value: '',
-              // 与上一轮同义：只是把"面板上一次读到的值"预填进对话框，原始回报不做任何显示层
-              // 加工（去 IEC 前缀是代码区**显示**规则）。行号在这里不再参与，值按变量名取。
-              current: (lineIndex >= 0 ? onlineValueByName?.get(name.toLowerCase()) : '') || '',
-            }
-          })
+            return (lineIndex >= 0 ? onlineValueByName?.get(name.toLowerCase()) : '') || ''
+          }
+          const requested = Array.isArray(options.assignments) ? options.assignments : []
+          if (requested.length) {
+            // AI 请求里带了目标变量/值：预填进同一个危险弹窗，操作者仍可逐条核对/修改，
+            // 并必须自己输入确认词。AI 永远不能代替这一步。
+            assignmentRows = requested.slice(0, 60).map((item) => {
+              const expression = String(item?.expression || '')
+              return { expression, value: String(item?.value ?? ''), current: currentFor(expression) }
+            }).filter((row) => row.expression)
+          } else {
+            assignmentRows = declaredNames.map((name) => ({ expression: name, value: '', current: currentFor(name) }))
+          }
         }
+        // A1：非阻塞的“程序版本未确认”提示也带进危险动作确认框，避免用户看不到底部小字。
+        const versionWarning = onlineState?.programVersion?.pending === true
+          ? String(onlineState.programVersion.message || '设备上的程序版本未确认：工程自上次下载后已改动或没有下载记录。')
+          : ''
+        const dialogLines = Array.isArray(copy.lines) ? [...copy.lines] : []
+        if (versionWarning) dialogLines.push(`⚠ ${versionWarning}`)
         const picked = await showCodesysOnlineDangerDialog({
           capability,
           title: copy.title,
-          lines: copy.lines,
+          lines: dialogLines,
           confirmLabel: copy.confirmLabel,
           phrase: copy.phrase,
           resetMode: action === 'online-reset',
           assignments: assignmentRows,
         })
-        if (!picked) return
-        await runOnline(action, picked)
+        if (!picked) {
+          options.onOutcome?.({ ok: false, status: 'cancelled', error: new Error('用户取消了危险动作确认') })
+          return false
+        }
+        await runOnline(action, { ...picked, onOutcome: options.onOutcome })
+        return true
       }
+
+      // AI 请求通道在 claim 回调里通过 ref 调用这两个函数（claim 定义在前，
+      // 这里把当次渲染的版本挂上去，不改变按钮原有调用方式）。
+      runOnlineRef.current = runOnline
+      runDangerousOnlineRef.current = runDangerousOnline
 
       // Retarget this session. The picker writes to the throwaway project copy the
       // worker holds — the .project file is never saved, so the operator's
@@ -2091,7 +2332,7 @@
         if (targetBusy || !jobId) return
         const address = String(targetDraft.address || '').trim()
         if (!address) {
-          setStatus('请填写设备节点地址后再应用（IP 直连请在「扫描设备」面板里填 IP）。')
+          setStatus('请填写设备节点地址后再应用。')
           return
         }
         if (!targetDraft.gatewayName && !targetDraft.gatewayGuid) { setStatus('请选择网关后再应用。'); return }
@@ -2102,8 +2343,6 @@
             gatewayName: targetDraft.gatewayName,
             gatewayGuid: targetDraft.gatewayGuid,
             address,
-            ipAddress: '',
-            port: 0,
             source: 'manual',
           })
           if (result?.ok) {
@@ -2212,59 +2451,23 @@
       }
 
       // 打开面板并跑一轮：先缓存（秒回）再实时广播。
-      const openScanDialog = async () => {
+      // 「重新扫描」也走这里：用户要的是“读取上次 + 扫描一起”，不再需要先点
+      // 「上次记录」再点「重新扫描」两次。
+      const runScanBoth = async () => {
         if (scanBusy || !jobId) return
-        setScanOpen(true)
-        setScanReport({ phase: 'cache', startedAt: Date.now(), gateways: [], deviceCount: 0, error: '' })
         await runScan(true)
         await runScan(false)
       }
 
-      // IP 直连：填了 IP 直接绑定，**不需要先扫描**（用户口径：「ip 直连不需要是不要扫描设备，
-      // 直接输入 ip 进行连接 plc」）。网关沿用扫描结果 / 在线进程已读到的那个；一个都还没有时
-      // 先自动跑一次「上次记录」（只读网关列表，不广播、不连接设备）再绑定。
-      const applyDirectIp = async () => {
-        if (targetBusy || !jobId) return
-        const ipAddress = String(ipDraft.ipAddress || '').trim()
-        const port = Number(ipDraft.port) || 0
-        if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ipAddress)) {
-          setStatus('请填写合法的 IPv4 地址（形如 192.168.31.58）。')
-          return
-        }
-        if (onlineConnected) {
-          setStatus('已连接状态下不能更改目标，请先「断开」。')
-          return
-        }
-        setTargetBusy(true)
-        try {
-          let gatewayName = String(scanReport?.gateways?.[0]?.gatewayName || onlineGatewayLabel || '').trim()
-          let gatewayGuid = String(scanReport?.gateways?.[0]?.gatewayGuid || onlineTargetInfo?.gatewayGuid || '').trim()
-          if (!gatewayName && !gatewayGuid) {
-            // 还没读到任何网关：静默补一次缓存轮（秒回），只为拿到网关。
-            setStatus('正在读取可用网关（只读网关列表，不广播、不连接设备）…')
-            const cached = await window.taskhive?.scanCodesysOnlineDevices?.({ useCache: true, jobId })
-            gatewayName = String(cached?.gateways?.[0]?.gatewayName || '').trim()
-            gatewayGuid = String(cached?.gateways?.[0]?.gatewayGuid || '').trim()
-          }
-          if (!gatewayName && !gatewayGuid) {
-            setStatus('没有读到可用网关，无法建立 IP 直连路由：请先点「上次记录」或「重新扫描」把网关读出来（只读网关，不连接设备）。')
-            return
-          }
-          setStatus(`正在把 ${ipAddress}${port ? `:${port}` : ''} 绑定为在线目标…`)
-          const bound = await window.taskhive?.setCodesysOnlineTarget?.({
-            jobId, gatewayName, gatewayGuid, ipAddress, port, source: 'ip',
-          })
-          setOnlineTargetSource('ip')
-          await refreshOnline()
-          setStatus(bound?.deferred === true
-            ? `已绑定 IP 直连目标 ${ipAddress}${port ? `:${port}` : ''}（在线进程未运行，点「登录」时自动应用；工程文件未改动）。注意：IP 模式没有读回接口，能否连上只能靠「登录」验证。`
-            : `已绑定 IP 直连目标 ${ipAddress}${port ? `:${port}` : ''}（仅本次会话，工程文件未改动）。请点「登录」。注意：IP 模式没有读回接口，能否连上只能靠「登录」验证。`)
-        } catch (error) {
-          setStatus(`绑定 IP 直连目标失败：${codesysOnlineErrorMessage(error)}`)
-        } finally {
-          setTargetBusy(false)
-        }
+      const openScanDialog = async () => {
+        if (scanBusy || !jobId) return
+        setScanOpen(true)
+        setScanReport({ phase: 'cache', startedAt: Date.now(), gateways: [], deviceCount: 0, error: '' })
+        await runScanBoth()
       }
+
+      // IP 直连已删除（用户裁决：没有验证成功的记录，只会误导）。
+      // 在线目标只保留两条经过现场验证的路径：扫描设备选中、网关+节点地址手动填写。
 
       // 面板里选中一台设备 = 写成本次会话的在线目标（只改工程副本的内存值）。
       const applyScannedDevice = async (picked) => {
@@ -2430,6 +2633,12 @@
           if (list.length === 1) simple.push(list[0])
           else members.push(...list)
         }
+        // 数组元素：实现区里实际出现的 `arReg_data[168]` 这类常量下标也要读值
+        // （用户报障：「为什么寄存器的值不显示」）。数组声明可能不在当前对象里
+        // （最常见是 GVL 声明、POU 实现区使用），所以把整个工程对象的声明一起交给
+        // 解析器识别数组名；仍然只读代码里真的用到的下标，不枚举整组数组。
+        const projectDeclarations = (objectsRef.current || []).map((item) => String(item?.declaration || ''))
+        const arrayExpressions = codesysMonitorArrayExpressions(oldDeclaration, oldImplementation, projectDeclarations)
         // 用户规则原文：「上限去除」。这里**没有**任何条数截断 —— 所有可监视的声明/成员
         // 表达式都进读数集，第 90 个之后一样读、一样在它自己的位置显示值（旧写法是
         // `[...simple, ...members].slice(0, 90)`，于是第 90 个之后永远只剩占位符 `—`）。
@@ -2441,7 +2650,7 @@
         //（`value.expressions` 就是它真正收下的那一份）—— 客户端不再写死一个数字，
         // 引擎侧的上限改了这里自动跟上。节拍仍然是既有的那一条 1.5 s（慢读退避到 6 s），
         // 仍然单飞，**不新增任何定时器**；值按"表达式 → 值"累积，一批一批补齐。
-        const expressions = [...new Set([...simple, ...members])]
+        const expressions = [...new Set([...simple, ...arrayExpressions, ...members])]
         if (!expressions.length) { setOnlineValues(null); return undefined }
         let cancelled = false
         let inFlight = false
@@ -2542,7 +2751,7 @@
         }
         void tick().then(schedule)
         return () => { cancelled = true; if (timer) clearTimeout(timer) }
-      }, [jobId, sourcePath, onlineLoggedIn, workbenchVisible, oldDeclaration, selected?.name || ''])
+      }, [jobId, sourcePath, onlineLoggedIn, workbenchVisible, oldDeclaration, oldImplementation, selected?.name || ''])
 
       // ── 本轮修正（"消掉登录时那一次右推"）：**等到首笔读数到达再一起画** ─────────────
       // 病灶（T219 遗留取舍）：登录瞬间镜像层先按每种类型的下限画 `—`；`floor=0` 的类型
@@ -2679,20 +2888,33 @@
         const declared = codesysMonitorVariables(oldDeclaration)
         if (!declared.length) return null
         // 名字（小写）-> 那个变量声明的 IEC 类型：稳定槽的**下限**就来自它（简单变量）。
-        const declaredByLower = new Map(declared.map((variable) => [variable.name.toLowerCase(), String(variable.type || '')]))
+        // 还要把**整个工程**的声明并进来：实现区里用到的 `arReg_data[168]` 可能声明在
+        // GVL 里，而不在当前 POU 的声明区。当前对象的声明最后写入，优先于全局同名项。
+        const declaredByLower = new Map()
+        for (const item of Array.isArray(objects) ? objects : []) {
+          for (const variable of codesysMonitorVariables(item?.declaration)) {
+            const key = String(variable.name || '').toLowerCase()
+            if (key && !declaredByLower.has(key)) declaredByLower.set(key, String(variable.type || ''))
+          }
+        }
+        const localDeclaredByLower = new Map(declared.map((variable) => [variable.name.toLowerCase(), String(variable.type || '')]))
+        for (const [key, type] of localDeclaredByLower) declaredByLower.set(key, type)
         const map = new Map()
         String(editedImplementation || '').split('\n').forEach((raw, index) => {
           map.set(index + 1, codesysInlineValueSegments(raw, (token) => {
-            // 整条路径（`a.b`）只有在它的头（`a`）是本对象声明过的变量时才算数。
-            const head = token.split('.')[0]
-            if (!declaredByLower.has(head)) return null
-            // 点号路径的**成员**类型没有声明可查（FB 实例的成员是"名字=值"摘要拼出来的），
+            // 整条路径（`a.b`）或数组元素（`arr[168]`）的头。
+            const head = token.split('.')[0].replace(/\[.*$/, '')
+            const isArrayElement = /\[[^\]]*\]$/.test(token)
+            // 本对象声明过的变量照旧；全局变量只有“数组元素”才就地标值（因为只有
+            // 实际用到的数组下标被加进了读数集），其余全局 token 不挂 `—` 噪音。
+            if (!localDeclaredByLower.has(head) && !(isArrayElement && declaredByLower.has(head))) return null
+            // 点号路径/数组元素的成员类型没有声明可查（FB 实例的成员是"名字=值"摘要拼出来的），
             // 所以只有整条 token 就是那个变量本身时才把类型交给槽宽计算。
             return codesysOnlineInlineValue(token, token === head ? declaredByLower.get(head) : '')
           }))
         })
         return map
-      }, [onlineLoggedIn, onlinePaintReady, oldDeclaration, editedImplementation, codesysOnlineInlineValue])
+      }, [onlineLoggedIn, onlinePaintReady, oldDeclaration, editedImplementation, codesysOnlineInlineValue, objects])
 
       const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key)
       const newDeclaration = hasOwn(aiProposed, 'declaration') ? String(aiProposed.declaration ?? '') : oldDeclaration
@@ -2737,8 +2959,11 @@
       // A proposal whose text is still exactly what the editor holds is an AI
       // change, not a manual one: it keeps its blue "AI 提案" identity.
       const editorMatchesProposal = Boolean(aiProposed && editedDeclaration === newDeclaration && editedImplementation === newImplementation)
-      const declarationManual = Boolean(selected?.hasDeclaration && editedDeclaration !== oldDeclaration)
-      const implementationManual = Boolean(selected?.hasImplementation && editedImplementation !== oldImplementation)
+      // 手写判据必须对**磁盘文本**，不能对“载入时的草稿文本”：切回一个带草稿的对象时，
+      // loadedEditorRef 的基线就是那份草稿，若按它比较会把“草稿≠磁盘”误判成“没有手写改动”，
+      // 于是草稿恢复后树上的待写入标记被清掉（现场/契约都能看到）。
+      const declarationManual = Boolean(selected?.hasDeclaration && loadedEditorRef.current.key === selectedObjectKey && editedDeclaration !== oldDeclaration)
+      const implementationManual = Boolean(selected?.hasImplementation && loadedEditorRef.current.key === selectedObjectKey && editedImplementation !== oldImplementation)
       const manualEdit = Boolean(selected && (declarationManual || implementationManual) && !editorMatchesProposal)
       React.useEffect(() => {
         // Keep the project-tree colour honest while the user types: the open
@@ -2748,6 +2973,12 @@
         const current = changeStateRef.current.get(selectedObjectKey) || ''
         if (manualEdit && current !== 'written') { if (current !== 'manual') setObjectChangeState([selectedObjectKey], 'manual') }
         else if (!manualEdit && current === 'manual') {
+          // 切回一个带草稿的对象时，这一帧的 manualEdit 还是**上一个对象**的判定；
+          // 不能据此清标记/草稿，否则草稿刚恢复就被放弃（切走再回来会丢）。
+          // 只有文本真的回到磁盘原文（或改成 AI 文本）时才允许清。
+          const atDisk = (!selected?.hasDeclaration || editedDeclaration === oldDeclaration)
+            && (!selected?.hasImplementation || editedImplementation === oldImplementation)
+          if (!atDisk && !editorMatchesProposal) return
           setObjectChangeState([selectedObjectKey], aiProposed ? 'agent' : '')
           // T096: 改回原文（或改用 AI 文本）时把草稿一并清掉 —— 否则"改回原样"仍显示待写入，
           // 而且那份草稿会在下一次切换时又被恢复出来。loadedEditorRef 的守卫是必须的：切换
@@ -3238,7 +3469,10 @@
       const writeLastFailed = writePhase === 'failed'
       const writeInFlight = writePhase === 'writing'
       const writeCompileFailed = Number(compileReport?.errorCount || 0) > 0
-      const writeDrawerNeeded = effectiveChanges.length > 0 || writeInFlight || onlineWriteFrozen || writeLastFailed || writeCompileFailed
+      // 冻结不再单独让抽屉常驻（用户口径：登录之后不要一直显示这个抽屉）。
+      // 只有真的有待确认提案 / 正在写入 / 上次失败时才出现；冻结的原因与出路由
+      // 编辑栏只读状态词和底部状态行说明，不靠常驻抽屉。
+      const writeDrawerNeeded = effectiveChanges.length > 0 || writeInFlight || writeLastFailed || writeCompileFailed
       // 抽屉只在"需要"的时候允许展开：不需要时立刻回到收起状态（`useEffect` 不是定时器，
       // 它只把上一次的展开状态清掉），这样"消失 → 再出现"之间也永远是从收起开始的。
       const writeDrawerExpanded = writeDrawerOpen && writeDrawerNeeded
@@ -3577,7 +3811,7 @@
       //   释放在线会话                → 面板头部
       //   仿真与设备 IP 备注          → 面板状态行
 
-      const safetyText = `${activeProject?.activeGui ? '已自动绑定当前 CODESYS 工程；读取的是磁盘上的当前保存版本。' : '写入前自动保存恢复快照。'}在线仅允许登录/断开/下载（需在工作台显式授权，且只作用于绑定的工程与监视窗口）。永久禁止：在线修改、变量写入、启停/复位、调试、断点、单步与 Force。`
+      const safetyText = `${activeProject?.activeGui ? '已自动绑定当前 CODESYS 工程；读取的是磁盘上的当前保存版本。' : '写入前自动保存恢复快照。'}在线仅允许登录/断开/下载（需在工作台显式授权，且只作用于绑定的工程与监视窗口）。已移除：在线修改。永久禁止：变量写入、启停/复位、调试、断点、单步与 Force。`
       return h('section', { ref: rootRef, className: 'taskhive-codesys-workbench', 'data-taskhive-codesys-workbench': 'true', 'data-codesys-job-id': jobId, 'data-codesys-bound': jobId ? 'true' : 'false', 'data-codesys-visible': workbenchVisible ? 'true' : 'false', 'data-codesys-link': sessionId ? 'ready' : 'idle', style: { overflow: 'auto', '--th-tree-fr': `${treeFraction}fr`, '--th-code-fr': `${1 - treeFraction}fr`, cursor: dragging ? (dragging === 'tree' ? 'col-resize' : 'row-resize') : undefined, userSelect: dragging ? 'none' : undefined } },
         // T081: 「当前工程」不再独占一个功能区，收进顶栏。
         // T084: 并且真的压到一行——低频操作只留图标，「当前工程」字段名与
@@ -3590,7 +3824,7 @@
             h('small', null, `Harness 会话：${sessionId || '未连接'}`)),
           h('section', { className: 'taskhive-codesys-project', 'aria-label': '当前 CODESYS 工程' },
           h('input', { className: 'taskhive-codesys-path', value: sourcePath, readOnly: true, placeholder: '自动识别当前打开的 .project 工程', title: sourcePath || '当前工程路径', 'aria-label': '当前 CODESYS 工程绝对路径', 'data-codesys-project-path': 'true' }),
-          h('div', { className: 'taskhive-codesys-project-actions' },
+          h('div', { className: 'taskhive-codesys-project-actions', ref: projectActionsRef },
             // 用户要求：**所有功能都放在第一行**，不再区分"离线管道 / 在线控制带"两种形态，
             // 任何控件都不因状态而消失（只置灰）。宽度够时显示文字，不够时全部退成图标。
             h('button', { className: 'taskhive-codesys-action taskhive-codesys-action-text', type: 'button', title: '重新检测当前 CODESYS 窗口中的工程、ScriptEngine 与写入权限；这是工作台唯一的检测入口（T085 起命令条不再重复一颗）', 'aria-label': '刷新当前工程', disabled: busy, onClick: () => detectCurrentProject({ force: true }), 'data-codesys-detect-project': 'true' }, codesysActionIcon('refresh'), h('span', { className: 'taskhive-codesys-action-label' }, '刷新')),
@@ -3623,11 +3857,11 @@
             h('button', {
               className: 'taskhive-codesys-action taskhive-codesys-action-text', type: 'button',
               title: jobId
-                ? '离线编译当前工程（增量 build，约 30–60 秒）。只编译磁盘上已保存工程的隔离副本：不写入工程、不连接 PLC。按住 Shift 点击 = 全量重建 rebuild。'
+                ? '离线编译当前工程（默认全量重建 rebuild，约 30–60 秒；写盘后验证与下载前放行都应以它为准）。只编译磁盘上已保存工程的隔离副本：不写入工程、不连接 PLC。按住 Shift 点击 = 增量 build（只做快速语法自检，聚合结果可能显示「未知」，不作放行依据）。'
                 : '尚未绑定工程，无法编译。请先用「刷新」或「选择工程」绑定一个 .project。',
-              'aria-label': '离线编译当前工程（Shift 点击为全量重建）',
+              'aria-label': '离线编译当前工程（默认全量重建；Shift 点击为增量 build）',
               disabled: busy || !jobId,
-              onClick: (event) => { void runCompile(event?.shiftKey ? 'rebuild' : 'build') },
+              onClick: (event) => { void runCompile(event?.shiftKey ? 'build' : 'rebuild') },
               'data-codesys-compile': 'true',
             }, codesysActionIcon('build'), h('span', { className: 'taskhive-codesys-action-label' }, '编译')),
             // T097: 「复制当前工程绝对路径」与「在资源管理器定位当前工程」已按用户要求移除
@@ -3658,7 +3892,7 @@
                 `工程：${sourcePath || '(未绑定)'}`,
                 ...(Array.isArray(onlineTargetInfo?.targetErrors) && onlineTargetInfo.targetErrors.length ? [`读取告警：${onlineTargetInfo.targetErrors.join(' | ')}`] : []),
                 '「扫描设备」可直接搜索网络中的 PLC（不会写入工程文件）',
-                '永久禁止：在线修改、变量写入、启停/复位、调试、断点、单步、Force',
+                '已移除：在线修改；永久禁止：变量写入、启停/复位、调试、断点、单步、Force',
               ].join('\n'),
             },
             // 未连接时不显示任何状态文字；一旦登录成功，就是一个醒目的绿色标识。
@@ -3674,8 +3908,8 @@
                 `应用状态：${onlineAppLabel || '未知'}`,
                 `登录方式：${onlineLoggedIn
                   ? (onlineState?.state?.loginMode === 'transfer'
-                    ? '下载 / 在线修改建立的登录（设备上的程序已确认是当前工程）'
-                    : '只登录、不传输（Keep）：够读在线变量，启停/复位/写变量/Force 仍需先「下载」')
+                    ? '下载建立的登录（下载发生时设备上的程序已确认为当前工程）'
+                    : '只登录、不传输（Keep）：可读在线变量，也可直接启停/复位/写变量/Force；程序版本提示见底部')
                   : '已连接，但尚未登录到应用（读不到在线值：请点「登录」或「下载」）'}`,
                 ...(onlineLoggedIn ? ['在线变量：切到某个 POU，声明区/实现区里每个变量后面就显示它此刻的当前值（登录后自动显示）'] : []),
                 ...(onlineOperationFlags.length ? [`设备标志：${onlineOperationFlags.join(' · ')}`] : []),
@@ -3733,7 +3967,10 @@
               // 未绑定时**不禁用**：按钮仍然可点，点了就在状态栏说明该先绑定。用户口径：
               // "不应该为常驻提示信息，应该是点击在线功能状态栏提示一下就可以"。
               // 引擎侧仍会拒绝（CODESYS_ONLINE_TARGET_NOT_BOUND），这里只是把话说在前面。
-              disabled: onlineBusy || busy || !onlineReady || onlineConnected,
+              // 退出登录后 worker 已停止、onlineReady 变 null；登录本身会通过
+              // 引擎 ensureOnlineSession 重新启动在线进程，所以这里**不能**再要求
+              // onlineReady —— 否则退出后必须先「扫描设备」才能再登录（用户报障）。
+              disabled: onlineBusy || busy || onlineConnected,
               // 登录不再弹"连哪台设备"的确认框：设备就写在「已绑定」那颗按钮上，
               // 登录时状态行也会再说一遍。
               onClick: () => {
@@ -3779,14 +4016,6 @@
             }, codesysActionIcon('onlineDownload'), h('span', { className: 'taskhive-codesys-action-label' }, '下载')),
             // 功能 4/6/7/8/5/12 + 取消强制：**始终渲染**，未登录时置灰。
             // 用户要求所有功能都在第一行，不再因状态隐藏。
-            h('button', {
-              className: 'taskhive-codesys-action taskhive-codesys-action-icononly', type: 'button',
-              title: '在线修改（Online Change）—— 不中断运行修改程序。失败时 CODESYS 会自动改为完整下载（会停机）。\n要求：已点「下载」登录过应用。',
-              'aria-label': '在线修改',
-              disabled: onlineBusy || busy || !onlineState?.state?.isLoggedIn,
-              onClick: () => { void runOnline('online-change') },
-              'data-codesys-online-change': 'true',
-            }, codesysActionIcon('onlineChange'), h('span', { className: 'taskhive-codesys-action-label' }, '在线修改')),
             h('button', {
               className: 'taskhive-codesys-action taskhive-codesys-action-icononly taskhive-codesys-online-danger', type: 'button',
               title: '启动应用（Start）—— 程序开始执行，机械可能立即动作。',
@@ -4059,9 +4288,9 @@
             }, scanTimingText),
             h('button', {
               className: 'taskhive-codesys-compile-copy', type: 'button',
-              title: '重新跑实时广播（网关会重新发现设备，通常 5–30 秒）',
+              title: '重新扫描：先秒回网关上次记录，再跑实时广播确认设备在线',
               disabled: scanBusy || !jobId,
-              onClick: () => { void runScan(false) },
+              onClick: () => { void runScanBoth() },
               'data-codesys-scan-rescan': 'true',
             }, '重新扫描'),
             h('button', {
@@ -4130,37 +4359,8 @@
                 onClick: () => { void applyOnlineTarget() },
                 'data-codesys-scan-address-apply': 'true',
               }, targetBusy ? '应用中…' : '用作目标')),
-            // IP 直连**就在这个面板里**（用户口径：「ip 直连不应该是独立窗口，应该融合到
-            // 扫描设备的窗口」），而且**不需要先扫描**：填了 IP 直接「用作目标」即可。
-            // 网关沿用扫描结果/在线进程已读到的那一个（CODESYS 的 IP 直连也是经网关的
-            // 直连路由）；一个都还没读到时，会自动先跑一次"上次记录"把网关读出来。
-            h('div', { className: 'taskhive-codesys-scan-ip', 'data-codesys-scan-ip-row': 'true' },
-              h('span', { className: 'taskhive-codesys-scan-ip-label' }, 'IP 直连'),
-              // 复用「在线目标」面板里那两个输入框/按钮的**同一组类名**：皮肤、高度、圆角、
-              // 焦点环全部一致，不再是一排"裸 HTML 控件"（用户口径：方框区域太丑，不是皮肤 UI 风格）。
-              h('input', {
-                className: 'taskhive-codesys-online-target-address', 'data-codesys-scan-ip': 'true',
-                'aria-label': 'PLC 的 IPv4 地址', disabled: targetBusy || onlineConnected,
-                value: ipDraft.ipAddress, placeholder: '直接填 PLC 的 IP，例如 192.168.31.58（不必先扫描）',
-                onChange: (event) => setIpDraft((draft) => ({ ...draft, ipAddress: event.target.value })),
-                'data-no-native-tooltip': 'true',
-              }),
-              h('input', {
-                className: 'taskhive-codesys-online-target-address is-port', 'data-codesys-scan-ip-port': 'true',
-                'aria-label': '端口（可选）', disabled: targetBusy || onlineConnected,
-                value: ipDraft.port, placeholder: '端口',
-                onChange: (event) => setIpDraft((draft) => ({ ...draft, port: event.target.value.replace(/[^0-9]/g, '') })),
-                'data-no-native-tooltip': 'true',
-              }),
-              h('button', {
-                className: 'taskhive-codesys-online-target-apply', type: 'button',
-                disabled: targetBusy || onlineConnected || !jobId,
-                title: onlineConnected
-                  ? '已连接状态下不能更改目标，请先「断开」'
-                  : '把这个 IP 绑成在线目标（IP 直连）：不需要先扫描，也不写工程文件。\n注意：IP 模式没有读回接口，能不能连上只能靠随后点「登录」验证。',
-                onClick: () => { void applyDirectIp() },
-                'data-codesys-scan-ip-apply': 'true',
-              }, targetBusy ? '应用中…' : '用作目标')))) : null,
+            // IP 直连已删除（用户裁决：没有验证成功的记录，只会误导）。
+            )) : null,
         h('div', { className: 'taskhive-codesys-editor', ref: editorRowRef },
           h('section', { className: 'taskhive-codesys-object-pane' },
             h('header', { className: 'taskhive-codesys-pane-heading' }, h('span', null, '项目对象'), h('small', null, displayObjects.length ? `${displayObjects.length} 项 · ${treeMaxDepth + 1} 层${changedObjectCount ? ` · 已修改 ${changedObjectCount}` : ''}${!showInternal && internalObjects.length ? ` · 隐藏内部 ${internalObjects.length}` : ''}` : '未读取')),
@@ -4200,7 +4400,24 @@
               h('span', { 'data-legend': 'pending-create' }, '待新增'))),
           treeSplitter,
           codePane),
-        assistantText ? h('div', { className: 'taskhive-codesys-assistant' }, assistantText) : null,
+        // 本轮：这条 AI 说明块原本只能看、不能关（用户口径：「这个框应该有关闭按键，现在没有」）。
+        // 加一个“×”：只清掉这条说明的文字，**不动**待确认提案、不动「确认写入/放弃」、
+        // 不写工程、不发起任何 IPC（MUTATING 仍为 0）。下一条提案到来时会重新显示。
+        assistantText ? h('div', {
+          className: 'taskhive-codesys-assistant',
+          style: { position: 'relative', paddingRight: '26px' },
+          'data-codesys-assistant': 'true',
+        },
+          assistantText,
+          h('button', {
+            type: 'button',
+            className: 'taskhive-codesys-assistant-close',
+            title: '关闭这条 AI 说明（不影响待确认提案与「确认写入」）',
+            'aria-label': '关闭 AI 说明',
+            'data-codesys-assistant-close': 'true',
+            style: { position: 'absolute', top: '3px', right: '5px', border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: '14px', lineHeight: '1', padding: '1px 3px', opacity: 0.65 },
+            onClick: () => setAssistantText(''),
+          }, '×')) : null,
         // T081: 核对勾选框移入「工程写入」那一行，提案区只留结论与阻塞原因。
         effectiveChanges.length ? h('section', { className: 'taskhive-codesys-proposal' },
           h('strong', null, `待应用：${effectiveChanges.length} 个对象${manualChange ? '（含手写修改）' : ''}${proposalSource === 'chat' ? ' · 来自对话' : proposalSource === 'workbench' ? ' · 来自代码任务' : ''}`),
@@ -4221,7 +4438,16 @@
             ].join('\n'),
           }, onlineOperationWarnings.length
             ? `⚠️ PLC ${onlineAppLabel || ''} · ${onlineOperationWarnings.join(' · ')}`
-            : `PLC ${onlineAppLabel || ''}${onlineOperationFlags.length ? ` · ${onlineOperationFlags.slice(0, 2).join(' · ')}` : ''}`) : null,
+            // 正常时只显示 PLC 状态：程序已加载/开机程序有效等中性标志留在 title 里，
+            // 不再把底部状态行拉长（用户口径：只保留 PLC 状态就行）。
+            : `PLC ${onlineAppLabel || ''}`) : null,
+          // A1：程序版本一致性提示（非阻塞）。普通登录后即可操作，但如果工程自上次
+          // 下载后改动过、或本机没有下载记录，就在底部常驻一行提醒，绝不拦截操作。
+          onlineConnected && onlineState?.programVersion?.pending === true ? h('span', {
+            className: 'taskhive-codesys-online-state is-warning taskhive-codesys-online-version-pending',
+            'data-codesys-online-version-pending': 'true',
+            title: String(onlineState.programVersion.message || '设备上的程序版本未确认：工程自上次下载后已改动或没有下载记录。需要保证一致性，请先「下载」。'),
+          }, '⚠️ 程序版本未确认') : null,
           // 目标 chip：过去只在**已连接**时出现（T111 用户口径："应该只是一行提示字…不应该
           // 常驻"，针对的是当时那个"未选择"占位 chip）。现在只要**真的读到了目标**就出现 ——
           // 包括"未扫描、未登录"时从工程里读到的那台：用户口径是"能读到在线数据吧"，而

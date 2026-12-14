@@ -31,7 +31,6 @@ const EXCLUDES = [
   { id: 'cache/**', reason: 'content-addressed object-tree caches keyed by a source project sha: written when a tree actually reads a project' },
   { id: 'user-data/**', reason: 'Electron userData (profiles, sessions, window geometry): per-install mutable state' },
   { id: 'workspaces/**', reason: 'per-job working copies and harness workspaces: created and pruned by the job retention policy' },
-  { id: 'profiles/model-catalog.json', reason: 'regenerated from the provider configuration on every start; contains no code' },
   { id: '**/*.bak', reason: 'timestamped backups written by the atomic-write path; presence depends on write history' },
   { id: 'harness/runtime/slot/**', reason: 'the DSH runtime slot is materialized per machine; its lockfiles/manifest are re-pinned by pnpm install, never copied between trees' },
   { id: 'knowledge/**', reason: 'knowledge catalog and managed repository working copies: the app rewrites books.json / cards.json / sync-state.json at runtime' },

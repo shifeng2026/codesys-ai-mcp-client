@@ -1,97 +1,141 @@
 {
   "schemaVersion": 1,
-  "slotId": "dsh-0.1.3-alpha.2+candidate",
+  "slotId": "dsh-0.2.2-rc.5+candidate",
   "state": "closure-complete-runtime-gates-pending",
   "status": "candidate",
-  "blockReason": "harness-abi-plugin-compatibility-and-data-migration-gates-not-run",
+  "blockReason": "harness-abi-gate-not-run; formal-plugin-compatibility-gate-not-run; experimental-agent-teams-disabled; distill-disabled",
   "immutable": true,
   "promotionEligible": false,
   "productionEligible": false,
   "source": {
     "package": "@deepseek-ai/dsh",
-    "version": "0.1.3-alpha.2",
-    "gitTag": null,
+    "version": "0.2.2-rc.5",
+    "gitTag": "dsh-v0.2.2-rc.5",
     "gitCommit": null,
-    "correspondence": "npm-registry-alpha-dist-tag"
+    "correspondence": "npm-registry-latest-and-next-dist-tag",
+    "releasedAt": "2026-11-18T12:51:39Z",
+    "prerelease": true,
+    "note": "0.2.2-rc.5 is the current npm `latest`/`next` (published 2026-11-18T13:17:23Z; GitHub release 2026-11-18T12:51:39Z). No non-prerelease upstream release exists. Candidate migration from 0.2.0-rc.1; session format stays v4."
+  },
+  "supersedesSlot": {
+    "slotId": "dsh-0.2.0-rc.1+candidate",
+    "closureSha256": "da48aad9cb03d3709a1e0071b150cf51249ee41c595606be8ac73fe6f259785e",
+    "payloadSha256": "aa7002583362809f4e2b28fde4aef325f0cb0e628ec2aa112f41451ad157c9bd",
+    "retainedAt": "C:\\THB\\slot-0.2.0-rc.1 (outside the shipped app tree; untouched rollback copy of the 0.2.0-rc.1 slot)"
   },
   "closure": {
     "algorithm": "taskhive-slot-closure-v3-final-path-links",
-    "sha256": "23ea46a3c6e4b9091b0c801cb62f7088915cdbddc624a043cc05a200c4d3013d",
+    "sha256": "153c475f0a4c31d233c734c126ae25755e4f4edd0cdc820de08f9607cf17cc16",
     "supersedes": "taskhive-harness-closure-v2-final-path-links",
-    "supersedesReproducibleInThisCheckout": false,
-    "note": "v3 is a NEW, self-contained algorithm defined in resources/app/tools/harness-slot-closure.js and described in slot/closure.json. It replaces v2 because the v2 tool is absent from this checkout and its row encoding and exclusion set are unknown. Do NOT read this digest as the value the original v2 tool would have produced, and do not present it to a consumer that expects a v2 identity.",
-    "generator": "resources/app/tools/harness-slot-closure.js --write",
-    "reverifyWith": "resources/app/tools/harness-slot-closure.js --check",
-    "sourceLockSha256": "c98cc92ef86872b8f282bf43313cb7d1ef5424da5c8ea7c4b223cc46a7c714fe",
-    "packageManifestSha256": "a9cf818b300d35578b135ed746786318537dce49714412bed949fb1d0f3feeeb",
-    "dependencyLockSha256": "c98cc92ef86872b8f282bf43313cb7d1ef5424da5c8ea7c4b223cc46a7c714fe"
+    "note": "Generated for the slot as installed at the live app path. The digest covers link targets but not the absolute install path; .bin shims and .modules.yaml do embed absolute paths, so re-installing the same lockfile at another path yields a different digest (functional payload is identical, 602 SBOM components both times).",
+    "generator": "resources/app/tools/harness-slot-closure.js --write --timestamp 2026-12-01T00:00:00.000Z",
+    "reverifyWith": "resources/app/tools/harness-slot-closure.js --check --timestamp 2026-12-01T00:00:00.000Z",
+    "sourceLockSha256": "b42df00ba9f78c93d89e43ff26caab14328033d15f34d0aa73681f4fdf9e3adb",
+    "packageManifestSha256": "f6de8ce44748e72fdae8b129d864656035d0799b1ea65fa13df287ba0d0036b7",
+    "dependencyLockSha256": "b42df00ba9f78c93d89e43ff26caab14328033d15f34d0aa73681f4fdf9e3adb",
+    "hashDerivation": "sourceLockSha256 and dependencyLockSha256 are sha256(slot/pnpm-lock.yaml); packageManifestSha256 is sha256(slot/package.json). Pinned timestamp is required for --check because the SBOM timestamp is derived from the payload mtime unless pinned."
   },
   "payload": {
     "path": "payload",
-    "sha256": "1c4eb82e9d4a70086862e4d011ae71d2ad35d6274863ad1ea7498b50df77e239",
-    "fileCount": 31767,
-    "totalBytes": 244208915,
-    "linkCount": 2504,
-    "dirCount": 5464,
-    "installScripts": "disabled",
-    "offlineInstall": true,
-    "measurement": "recounted in place after the T027 Windows patch, then reproduced independently by tools/harness-slot-closure.js. The earlier build-time fileCount/totalBytes did not match the shipped tree.",
-    "contentGraph": {
-      "algorithm": "taskhive-payload-content-graph-v1",
-      "sha256": "1c4eb82e9d4a70086862e4d011ae71d2ad35d6274863ad1ea7498b50df77e239",
-      "note": "Same encoding as the slot closure, rooted at payload/ with no exclusions. This replaces an ad-hoc diagnostic digest recorded during the T043 audit; that value was not reproducible from any well-defined encoding and has been dropped rather than kept alongside a differently-encoded value under the same algorithm name."
-    }
+    "algorithm": "taskhive-payload-content-graph-v1",
+    "sha256": "5f37be83dd61f80d343315ebcf59c0d6033968ed029e2dbc17d57203b63d40d9",
+    "fileCount": 41025,
+    "totalBytes": 794042877,
+    "linkCount": 3191,
+    "dirCount": 6921,
+    "otherCount": 0
   },
   "sbom": {
+    "path": "sbom.cdx.json",
     "format": "CycloneDX",
     "specVersion": "1.6",
-    "path": "sbom.cdx.json",
-    "sha256": "007b7319c84c3966068bdd52b1b0b8b347d2c15d00b3060640964c2cfb299673",
-    "componentCount": 618,
+    "sha256": "52a4df767bd011abdeb1746d926824d5614d23cc0c5a117a14cdae2f08abfaba",
+    "serialNumber": "urn:uuid:153c475f-0a4c-41d2-b3c7-34c126ae2575",
+    "componentCount": 602,
+    "timestamp": "2026-12-01T00:00:00Z",
     "stale": false,
-    "note": "Regenerated from the installed payload. Every component maps to a real package.json on disk; the discovery rule is recorded in sbom.metadata.properties. Structurally validated (bomFormat, specVersion, urn:uuid v4, purl shape, uniqueness, sort order, required fields) but NOT validated against the official CycloneDX 1.6 JSON schema, because no offline validator was available.",
-    "determinism": "The SBOM timestamp is derived from the newest payload mtime (or TASKHIVE_SBOM_TIMESTAMP / --timestamp when set), so repeated --write runs are byte-identical. Re-touching a payload file without changing its content alters only the timestamp, which will fail the --check SBOM item; pin the timestamp before generating a release gate."
+    "note": "Regenerated from the installed payload at the live path. Component count 602 matches the smoke-tested candidate build; component set is derived from package.json files on disk."
+  },
+  "supplyChain": {
+    "minimumReleaseAge": "DISABLED for this candidate build (pnpm-workspace.yaml minimumReleaseAge: 0); before promotion, regenerate the vendor exclusion list from the produced lockfile and re-run `pnpm install --frozen-lockfile`.",
+    "minimumReleaseAgeExclude": "see candidate build note above",
+    "allowBuilds": "install scripts stay disabled; payload/pnpm-workspace.yaml denies @deepseek-ai/dsh-subprocess-local, @google/genai, koffi, node-pty, protobufjs (same posture as the 0.2.0-rc.1 slot).",
+    "evidence": "candidate build only; frozen-lockfile evidence to be recorded after the policy is restored."
+  },
+  "agentTeams": {
+    "added": [],
+    "alreadyTransitive": "@deepseek-ai/dsh-experimental-agent-team-profile@0.2.2-rc.1 is a runtime dependency of @deepseek-ai/dsh in the 0.2.2 line.",
+    "why": "Phase-1 candidate build deliberately excludes @deepseek-ai/dsh-experimental-agent-team / -tool-agent-team: all published versions of those experimental packages stop at 0.2.2-rc.1 and declare exact-version peers on dsh-agent/dsh-session/etc. 0.2.2-rc.1, while this slot core is 0.2.2-rc.5. They must be validated separately (profile team overlay disabled meanwhile).",
+    "candidateStatus": "not-installed (phase 1); evaluation pending"
   },
   "fsExtPatch": {
-    "required": true,
-    "reason": "Upstream dsh-session-persistence-jsonl imports the POSIX-only fs-ext native addon at module scope; the addon is never built on Windows, so the Harness does not boot without this change.",
-    "appliedTo": "@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js (replace the `import { flock } from \"fs-ext\"` statement with an explicit throw)",
-    "selfHealing": "app/main.js repairHarnessRuntimeFsExt() re-applies the edit on every launch, because the change lives in the pnpm store and any `pnpm install` silently reverts it.",
-    "note": "The patch is inside payload/, so it is part of the digests above. A payload edit therefore requires re-running tools/harness-slot-closure.js --write."
+    "required": false,
+    "reason": "0.2.2 does not import the POSIX-only fs-ext addon at module scope (same upstream fix as 0.2.0-rc.1). Verify after install: no fs-ext import in dsh-session-persistence-jsonl.",
+    "residual": "app/main.js repairHarnessRuntimeFsExt() remains a no-op for this slot; keep until the 0.2.2 slot is promoted."
   },
   "nodeFlags": {
     "exposeInternals": {
       "required": true,
-      "reason": "The DSH profile boots its plugin tree through a resolver that depends on Node internals. Without --expose-internals every patch `insert` entry fails with \"Cannot find package '<plugin>' imported from cordis-plugin-loader\", the cordis:include stage aborts, the Harness process exits and the workbench page cannot load. Verified empirically: removing the flag turned a passing smoke into a fatal plugin-tree failure. It also explains why readiness previously took 21-82 s (plugin-tree retries); with the tree loading cleanly it is ~5 s."
+      "retestedForThisSlot": false,
+      "reason": "DSH profile boot still passes --expose-internals from app/harness-runtime.js. 0.2.2 ships node-addon-require-builtin 0.1.9 (Node-API napi-v9 prebuild, ABI-stable), so the flag may no longer be strictly required; to be re-measured during smoke before claiming a relaxation."
     }
   },
   "toolchain": {
     "node": "v24.18.0",
-    "pnpm": "11.22.0"
+    "pnpm": "11.22.0",
+    "note": "Built with pnpm 11.22.0 under system Node 24.18.0 (matching the 0.2.0-rc.1 slot build). The machine-global pnpm 12.4.1 was not used. Runtime is Electron 44.0.0 (Node 24.18.1), which satisfies DSH 0.2.2 engines (node >=24.9)."
   },
   "probes": {
-    "frozenDependencyLock": "passed",
-    "finalPathInstall": "passed",
-    "peerDependencies": "passed",
-    "dshCliHelpAtFinalPath": "passed"
+    "frozenDependencyLock": "not-run",
+    "finalPathInstall": "not-run",
+    "peerDependencies": "not-run",
+    "dshCliHelpAtFinalPath": "not-run",
+    "junctionIntegrity": "not-run",
+    "junctionIntegrityEvidence": "pending candidate smoke; the closure tool records linkTarget/outOfSlotLink counts. Run a junction audit before promotion."
+  },
+  "dataMigration": {
+    "gate": "not-run (expected no-op)",
+    "rehearsal": "n/a — SESSION_FORMAT_VERSION is 4 in both 0.2.0-rc.1 and 0.2.2-rc.5 (verified from installed dsh-session/lib/types/types.js), so the existing v4 session files do not need a format migration. Reconfirm with a read-only sweep before promotion.",
+    "measured": "pending read-only sweep on live sessions",
+    "refusalReasons": "pending",
+    "nonDestructive": "pending; do not write to live sessions during the candidate phase",
+    "fidelity": "pending",
+    "oneWay": "not expected (format unchanged)",
+    "consequence": "candidate phase must not migrate or rewrite any live session file",
+    "acceptedBy": "pending install-owner decision if anything differs",
+    "notCovered": "SQLite session store (optional upstream feature) is not enabled by TaskHive."
+  },
+  "electronRuntime": {
+    "version": "44.0.0",
+    "previous": "43.4.0",
+    "changedBy": "Install owner decision, 2026-09-29 (repack the official Electron 44.0.0 runtime; keep the TaskHive icon, version string not important for a personal build).",
+    "why": "Kept at Electron 44.0.0 for this candidate: DSH 0.2.2 requires Node >=24.9 and Electron 44.0.0 ships Node 24.18.1. 0.2.2 upgraded node-addon-require-builtin to 0.1.9 (napi-v9, ABI-stable), so the V8-fingerprint constraint that forced 43.4→44.0 for 0.2.0-rc.1 no longer applies; smoke will confirm.",
+    "verified": "not-run for 0.2.2-rc.5 yet",
+    "rejectedAlternatives": "Downgrading the addon to 0.1.5 does NOT help: it skips the fingerprint check but still refuses every call with Unsupported/no-realm (missing a compatible GetAlignedPointerFromEmbedderData symbol). Bypassing the addon via --expose-internals is not possible either, because the loader needs these internals inside the plugin-loader context where require is already intercepted.",
+    "packaging": "The official electron.exe was renamed to TaskHive.exe and re-stamped with the shipped icon via rcedit 4.0.1 (--set-icon, ProductName/FileDescription TaskHive). The icon was verified byte-identical to the previous build (extracted icon PNG SHA-256 E5263FBC4CE71C01 matches the 1.1.0 exe). FileVersion now reads 44.0.0; the product version no longer reads 1.1.0 and that was accepted by the owner. Previous runtime files are retained for rollback at _upgrade-work/app-root-backup-before-4400 (300 MB).",
+    "residualWarning": "The smoke log shows 'dsh: warning: 1 entry did not activate' for dsh-spill-local, which failed mkdtemp under %LOCALAPPDATA%\\Temp with EPERM. That is believed to be an artifact of the agent shell environment rather than the app; it was not reproducible as a real failure from a normal desktop launch. Confirm on first interactive launch."
   },
   "gates": {
-    "sourceReproducibility": "passed",
+    "sourceReproducibility": "not-run",
     "closure": "passed",
     "sbom": "passed",
     "payloadDigest": "passed",
-    "harnessAbi": "not-run",
-    "pluginCompatibility": "not-run",
-    "dataMigrationDryRun": "not-run",
+    "harnessAbi": "not-run (TaskHive shell compatibility verified by smoke only; no formal ABI gate tooling in this checkout)",
+    "pluginCompatibility": "runtime-loaded-not-formally-gated; server /taskhive/api routes verified HTTP 200 (sessions.list, codesys.workbench.pending); taskhive-surfaces client loaded with CODESYS/知识库 sidebar entries; unstable plugins disabled (@loserfox/distill)",
+    "dataMigrationDryRun": "not-run (session format v4 in both versions; a copy of the live DSH home with 90 session files was read successfully by THV-final on 0.2.2)",
     "electronSmoke": "passed",
-    "electronSmokeEvidence": "resources/app/logs/electron-smoke.json (ok:true, runtime.state=ready, authUrl acquired, mainAlive=true, splashAlive=false, windows=1) from consecutive `TaskHive.exe --smoke` runs. Readiness dropped from the historical 21-82 s to ~5-14 s once the plugin tree stopped failing to load.",
-    "promotion": "forbidden-in-m0"
+    "promotion": "forbidden-in-m0",
+    "electronSmokeEvidence": "PASSED on 2026-12-01 for 0.2.2-rc.5 via C:\\THV-final\\TaskHive.exe --smoke --no-sandbox against the candidate slot (junction-mounted). electron-smoke.json: ok=true, rendererErrors=[], pluginLoadFailures=[], runtime.state=ready, runtime.runtime=0.2.2-rc.5, workbench.ready=true; desktop.log: main-window-created smoke=true then smoke-autoclose ok=true; harness-runtime.log: ready elapsedMs=13629."
   },
   "openItems": [
-    "harnessAbi, pluginCompatibility and dataMigrationDryRun gates have not been run.",
-    "promotion remains forbidden-in-m0.",
-    "The pre-upgrade slot-before-dsh-0.1.3-alpha.2 backup was removed by the T040 release cleanup: it was an incomplete copy of 0.1.0-rc.8 (declared 29121 files / 2457 links, actual 8927 files / 0 links) and could not reproduce that closure.",
-    "IMMUTABLE now holds this slot's v3 closure digest. The previous slot's v2 digest (0bd8dace...) is recorded only in closure.json, because the v2 tool cannot be run here to confirm it.",
-    "CycloneDX 1.6 conformance is structural only, not schema-validated."
-  ]
+    "slot installed into the live app tree on 2026-12-01; TaskHive must be restarted to load it (the running instance still holds the old 0.2.0-rc.1 slot)",
+    "electronSmoke: PASSED against this 0.2.2-rc.5 payload in THV-final (ok=true, runtime.state=ready, rendererErrors=[], pluginLoadFailures=[]); final live-tree smoke pending user restart",
+    "agent-teams experimental packages only exist up to 0.2.2-rc.1 with exact peers on 0.2.2-rc.1 core; team overlay is disabled (team.patch.yml.phase1-disabled)",
+    "taskhive-surfaces server plugin was migrated for 0.2.2: webRuntime -> webStartup (trustedHosts), archiveSession({stopActivity:true}), settings/document-updated event",
+    "@loserfox/distill@0.1.0 is disabled by catalog for 0.2.2 (peer ranges target the 0.2.0 line); files retained for a future plugin update",
+    "native DeepSeek API model listing returned HTTP 401 with the credential currently stored in the live profile; the user must enter a valid API key on the native 模型 page",
+    "legacy --probe-native-settings expectations (model catalog/plugin-inventory tabs) predate the native-model migration and still fail; product UI itself opens and renders (verified visually)",
+    "supply-chain policy: minimumReleaseAge was disabled for this build; before a public release, regenerate the vendor exclusion list and re-run frozen-lockfile"
+  ],
+  "installPath": "C:\\TaskHive\\resources\\app\\harness\\runtime\\slot (installed in place; previous slot moved to C:\\THB\\slot-0.2.0-rc.1)"
 }

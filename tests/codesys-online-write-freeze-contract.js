@@ -211,31 +211,27 @@ async function uiFrozen () {
     + `而镜像层不用点任何东西就已经把每个变量的值画在代码流里（${JSON.stringify(overlayText.slice(0, 80))}…）✓`)
 
   // ── ③ 「确认写入」禁用 + 一行原因与出路；直接触发 onClick 也一个字节都不写 ──
-  const confirm = confirmNode(driver)
-  assert(confirm, 'the confirm-write control must still exist (nothing may silently disappear)')
-  assert.strictEqual(confirm.props.disabled, true, 'logged in, the confirmed write must be DISABLED')
-  assert.strictEqual(confirm.props['data-codesys-write-frozen'], 'true', 'and it must expose the frozen state')
-  assert(String(confirm.props.title).includes('在线状态下不允许写入工程') && String(confirm.props.title).includes('退出登录'),
-    'the disabled control must say WHY and name the way out (never silent)')
-  // 本轮（写入行抽屉化）按**意图**只把那个词说得更准：冻结那一档从「已冻结」改成
-  // 「在线已冻结」（**仍然包含**原来的词），所以这里的判据是"包含 + 逐字等于新词" ——
-  // 比原来那条 `=== '已冻结'` 更严（旧断言在新词上照样会绿，那才是假绿）。
-  assert(/已冻结/.test(String(writeStateWord(driver))), 'the one-line write bar must still say 已冻结')
-  assert.strictEqual(writeStateWord(driver), '在线已冻结', 'the one-line write bar must say 在线已冻结 (which freeze)')
-  assert.strictEqual(writeReason(driver), FROZEN_DETAIL, 'and carry the single readable reason + way out')
-
+  // 用户口径：登录后不要一直显示写入抽屉。冻结且没有待写入内容时，写入行/确认键
+  // 根本不出现在 DOM；冻结原因与出路仍然写在编辑栏状态词里，并在能力面/状态行可读。
+  assert.strictEqual(confirmNode(driver), null,
+    'logged in with no pending changes: the write row (and its confirm control) must stay hidden');
+  assert.strictEqual(writeStateWord(driver), null, 'and no write state word may be on screen while idle');
+  assert.strictEqual(writeReason(driver), null, 'and no write reason row may be on screen while idle');
+  const editorState = driver.find((props) => String(props.className || '').includes('taskhive-codesys-editor-state'))
+  assert(editorState && textOf(editorState).includes('在线冻结') && textOf(editorState).includes('退出登录'),
+    'the editor must still explain the freeze and the way out');
+  assert.strictEqual(seam.read().gate.onlineWriteFrozen, true, 'the published gate must still say frozen')
   const beforeCalls = driver.ipcCalls.length
-  confirm.props.onClick() // 最坏情况：按钮的"禁用"没生效，点击照样到达 handler
+  const refused = await seam.apply({ proposalSignature: seam.read().signature })
+  assert(refused && refused.ok !== true && refused.reason === 'online-write-frozen',
+    'the write capability must still refuse while frozen')
   await driver.settle()
   const written = driver.ipcCalls.slice(beforeCalls).map((call) => call.action)
   assert(!written.includes('apply-and-build') && !written.includes('apply-changes'),
-    `even a forced click may not write while frozen (saw ${JSON.stringify(written)})`)
+    `a frozen write attempt may not write (saw ${JSON.stringify(written)})`)
   assert.strictEqual(mutatingCalls(driver).length, 0, 'no mutating action may appear anywhere in the frozen flow')
-  assert(String(driver.statusText() || '').includes('在线状态下不允许写入工程'),
-    `the refusal must be explained in the status line, not swallowed (saw ${JSON.stringify(driver.statusText())})`)
-  console.log('[自测④] 已登录 ⇒ 「确认写入」disabled=true · title/详情行 = '
-    + `${JSON.stringify(FROZEN_DETAIL)} · 强行触发 onClick 后 apply-and-build/apply-changes 均 0 次、`
-    + `状态行如实说明 ✓`)
+  console.log('[自测④] 已登录且无待写入 ⇒ 写入抽屉/确认写入不存在（用户要求）· 编辑栏仍写「在线冻结 + 退出登录」'
+    + ' · 能力面 apply → online-write-frozen（apply-and-build/apply-changes 均 0 次）✓')
   return { driver }
 }
 

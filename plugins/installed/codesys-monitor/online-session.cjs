@@ -14,10 +14,10 @@
 // files (not pipes) so nothing depends on the host relaying output.
 //
 // 两种"登录"，语义不同，别混：
-//   login  → connect() + login(OnlineChangeOption.Keep)：只登录、不下载、不在线修改
+//   login  → connect() + login(OnlineChangeOption.Keep)：只登录、不下载
 //            （登录模式记作 'keep'）。在线变量（monitor）用它，所以点「登录」就能看到值。
-//   download / online-change → login(Never) / login(Try)：会真的改动设备上的程序
-//            （登录模式记作 'transfer'）。启停/复位/写变量/Force 只认这一种。
+//   download  → login(Never)：会真的改动设备上的程序（登录模式记作 'transfer'）。
+//           启停/复位/写变量/Force 只认这一种。
 
 const fs = require('fs');
 const path = require('path');
@@ -26,7 +26,7 @@ const { spawn } = require('child_process');
 
 const ONLINE_COMMANDS = Object.freeze([
   'status', 'login', 'logout', 'download', 'monitor', 'set-target', 'scan',
-  'online-change', 'start', 'stop', 'reset', 'write-variable', 'force', 'unforce', 'quit',
+  'start', 'stop', 'reset', 'write-variable', 'force', 'unforce', 'quit',
 ]);
 
 function jsonLiteral(value) {
@@ -306,8 +306,9 @@ try:
         'target': target,
         'gateways': gateway_names(),
         'safetyMode': 'online-worker-keep-login-read-only-monitor',
-        'deniedOnlineCapabilities': ['online-change', 'write-variable', 'start', 'stop', 'reset',
-                                     'debug', 'breakpoint', 'step', 'force'],
+        # 权限表里不保留"静态写死、永远不能授"的能力：除了 ScriptEngine 本身没有
+        # API 的 debug/断点/单步，其余动作都由操作者在工作台显式授权/确认后执行。
+        'deniedOnlineCapabilities': ['debug', 'breakpoint', 'step'],
     })
 except Exception:
     write_json(READY_PATH, {'ok': False, 'error': traceback.format_exc(), 'pid': os.getpid()})
@@ -398,6 +399,19 @@ def do_login(args):
     if not state['onlineDevice'].connected:
         state['onlineDevice'].connect()
     result = connection_state()
+    # 诊断（用户报障："登录后 PLC 变成 STOP"）：在应用层登录前尽量读一次设备上的
+    # 应用状态。如果 ScriptEngine 允许在未登录应用时读 application_state，这里就能
+    # 记下登录到底有没有改变运行状态；读不到时只记录原因，不当成判断。
+    before_login = {}
+    try:
+        before_application = online_application()
+        try:
+            before_login['applicationState'] = enum_text(before_application.application_state)
+        except Exception as error:
+            before_login['applicationStateError'] = text(error)[:200]
+    except Exception as error:
+        before_login['applicationObjectError'] = text(error)[:200]
+    result['beforeLogin'] = before_login
     if result.get('isLoggedIn') is not True:
         try:
             online_application().login(OnlineChangeOption.Keep, False)
@@ -418,13 +432,23 @@ def do_login(args):
 
 def do_logout(args):
     result = {}
+    application = None
+    before_logout = {}
     try:
         application = online_application()
         if bool(application.is_logged_in):
-            application.logout()
-            result['applicationLoggedOut'] = True
+            try:
+                before_logout['applicationState'] = enum_text(application.application_state)
+            except Exception as error:
+                before_logout['applicationStateError'] = text(error)[:200]
+            # 用户报障：退出登录后 PLC 程序停止。现场口径是"退出登录不应该改变
+            # 运行状态"。CODESYS 的 application.logout() 在 GCAN 这套设备上会把
+            # 运行中的应用停到 STOP，所以这里只断开设备连接（断开本身就会结束在线
+            # 会话/应用层登录），不再调用 application.logout()。
+            result['applicationLogoutSkipped'] = True
     except Exception as error:
-        result['applicationLogoutError'] = text(error)
+        before_logout['applicationObjectError'] = text(error)[:200]
+    result['beforeLogout'] = before_logout
     state['loginMode'] = ''
     try:
         if state['onlineDevice'].connected:
@@ -457,39 +481,23 @@ def do_set_target(args):
     # a throwaway copy that is never saved, so this changes where a login goes
     # without touching the operator's real .project.
     #
-    # 两种寻址方式：
-    #   address 模式 —— set_gateway_and_address(网关, 节点地址)   例如 0301.3035
-    #   ip 模式      —— set_gateway_and_ip_address(网关, IP[, 端口])
-    # 注意：ip 模式**没有对应的 getter**，设完读不回来；read_target() 里的
-    # get_address() 也不会反映它。能不能生效只能靠随后真的连一次来判断。
+    # 只支持“网关 + 节点地址”这一种寻址方式（例如 0301.3035）。IP 直连已按用户
+    # 裁决彻底删除：现场没有验证成功的记录，留着只会误导。
     if bool(state['onlineDevice'].connected):
         raise Exception('已连接状态下不能更改目标，请先「断开」')
     address = text(args.get('address', '')).strip()
-    ip_address = text(args.get('ipAddress', '')).strip()
     gateway_name = text(args.get('gatewayName', '')).strip()
     gateway_guid = text(args.get('gatewayGuid', '')).strip()
     if not gateway_name and not gateway_guid:
         raise Exception('请选择网关')
-    try:
-        port = int(args.get('port') or 0)
-    except Exception:
-        port = 0
+    if not address:
+        raise Exception('设备节点地址不能为空')
     holder, route = device_object_of(state['device'])
     attempts = []
-    if ip_address:
-        if gateway_name:
-            attempts.append(('ip:String', lambda: holder.set_gateway_and_ip_address(gateway_name, ip_address)))
-            if port:
-                attempts.append(('ip:String,port', lambda: holder.set_gateway_and_ip_address(gateway_name, ip_address, port)))
-        if gateway_guid:
-            attempts.append(('ip:Guid', lambda: holder.set_gateway_and_ip_address(Guid(gateway_guid), ip_address)))
-    else:
-        if not address:
-            raise Exception('设备地址或 IP 不能为空')
-        if gateway_name:
-            attempts.append(('name', lambda: holder.set_gateway_and_address(gateway_name, address)))
-        if gateway_guid:
-            attempts.append(('guid', lambda: holder.set_gateway_and_address(Guid(gateway_guid), address)))
+    if gateway_name:
+        attempts.append(('name', lambda: holder.set_gateway_and_address(gateway_name, address)))
+    if gateway_guid:
+        attempts.append(('guid', lambda: holder.set_gateway_and_address(Guid(gateway_guid), address)))
     applied = ''
     errors = []
     for label, call in attempts:
@@ -503,19 +511,14 @@ def do_set_target(args):
         raise Exception('设置目标失败：' + ' | '.join(errors))
     result = {
         'applied': applied,
-        'targetMode': 'ip' if ip_address else 'address',
         'targetRoute': route,
         'requested': {
             'gatewayName': gateway_name,
             'gatewayGuid': gateway_guid,
             'address': address,
-            'ipAddress': ip_address,
-            'port': port,
         },
         'attemptErrors': errors,
         'saved': False,
-        # ip 模式没有 getter，读回来的 address 仍是节点地址，这是预期行为。
-        'readBackLimited': bool(ip_address),
     }
     result['target'] = read_target(state['device'])
     return result
@@ -606,29 +609,14 @@ def do_scan(args):
 
 
 def require_logged_in():
-    # start / stop / reset / 写变量 / Force 全部作用在应用层，而且会改变**设备上正在
-    # 运行的那个程序**。所以它们要的是传输型登录（由「下载」或「在线修改」建立），
-    # 不是「登录」按钮那种 Keep 登录：Keep 会话里连"设备里跑的是哪一版程序"都没确认
-    # 过，不该在那里启停机械。读在线变量不需要这一步（monitor 直接用
-    # online_application()），所以「登录」照样能显示值。
+    # A1（用户裁决）：start / stop / reset / 写变量 / Force 只要求“已登录到应用”。
+    # 不再要求传输型登录（下载）—— 普通「登录」（Keep）之后也允许操作，
+    # 设备程序版本是否与当前工程一致改为界面上的非阻塞提示，不再在这里拦。
+    # 读在线变量同样只需要 online_application()，所以登录后看值和操作是同一个前提。
     application = online_application()
     if not bool(application.is_logged_in):
-        raise Exception('尚未登录到应用：请先点「登录」（只登录、不传输）')
-    if state.get('loginMode') != 'transfer':
-        raise Exception('当前是「只登录、不传输」的在线监视会话：启动/停止/复位/写变量/Force 需要先执行一次「下载」或「在线修改」——那一步才会确认设备上的程序就是当前工程。')
+        raise Exception('尚未登录到应用：请先点「登录」')
     return application
-
-
-def do_online_change(args):
-    application = online_application()
-    result = {'before': connection_state(), 'onlineChangeOption': 'Try', 'deleteForeignApps': False}
-    # Try = 先尝试在线修改，失败再完整下载。这正是"在线修改"这项能力的语义
-    # （Never 是纯下载，见 do_download）。
-    application.login(OnlineChangeOption.Try, False)
-    state['loginMode'] = 'transfer'
-    result['after'] = connection_state()
-    result['target'] = read_target(state['device'])
-    return result
 
 
 def do_start(args):
@@ -667,31 +655,45 @@ def expression_scope(args):
 
 
 # 同一个变量在应用作用域里可能有两种合法写法：GVL 里的全局量用裸名（HR_STATUS）就能
-# 读到，PROGRAM 的局部量必须写成 实例名.变量（Jog.permit）。哪种有效取决于所选对象的
-# 种类，而这只有脚本运行时才知道 —— 所以记住"上次哪种写法成功过"，没有记录时先试限定
-# 名（对 GVL 同样成立），失败再退回裸名。读值走批量优先，所以第一次可能要两轮才稳。
+# 读到，PROGRAM 的局部量必须写成 实例名.变量（Jog.permit），FB 成员还必须带上所属
+# 实例（FiveDOF_Platform_PRG.lowTimer.Q）。哪种有效取决于所选对象的种类，而这只有
+# 脚本运行时才知道 —— 所以记住"上次哪种写法成功过"。
+#
+# 现场修复（登录后大量在线值不对，尤其是同名数字变量）：
+#   · 缓存键必须带 scope。旧键只有表达式名，在 PROGRAM 局部量 i 与 GVL 全局 i
+#     之间切换时会命中另一个作用域的缓存，批量读整批使用错误的限定名，值就"对不上变量"。
+#   · 带点号的成员表达式（lowTimer.Q / fbMove_2.Busy）以前完全不加 scope 前缀，
+#     逐条读取永远报"无效的表达式"；现在同样先试 scope 限定名，失败再退回裸名。
+def expression_cache_key(expression, scope):
+    return (scope + '|' + expression) if scope else expression
+
+
+def scope_qualified_expression(expression, scope):
+    if not scope:
+        return expression
+    if expression == scope or expression.startswith(scope + '.'):
+        return expression
+    return scope + '.' + expression
+
+
 def preferred_expression(expression, scope):
-    known = state.get('expressionNames', {}).get(expression)
+    known = state.get('expressionNames', {}).get(expression_cache_key(expression, scope))
     if known:
         return known
-    if scope and '.' not in expression and expression != scope:
-        return scope + '.' + expression
-    return expression
+    return scope_qualified_expression(expression, scope)
 
 
 def expression_candidates(expression, scope):
     candidates = [preferred_expression(expression, scope)]
     alternatives = [expression]
-    if scope and '.' not in expression and expression != scope:
-        alternatives.append(scope + '.' + expression)
     for alternative in alternatives:
         if alternative and alternative not in candidates:
             candidates.append(alternative)
     return candidates
 
 
-def remember_expression(expression, used):
-    state.setdefault('expressionNames', {})[expression] = used
+def remember_expression(expression, used, scope=''):
+    state.setdefault('expressionNames', {})[expression_cache_key(expression, scope)] = used
 
 
 def normalize_assignments(args):
@@ -724,7 +726,7 @@ def prepare_assignments(application, args):
         for candidate in expression_candidates(item['requested'], scope):
             try:
                 application.set_prepared_value(candidate, item['value'])
-                remember_expression(item['requested'], candidate)
+                remember_expression(item['requested'], candidate, scope)
                 item['expression'] = candidate
                 applied = True
                 break
@@ -807,7 +809,7 @@ def do_monitor(args):
             values = list(application.read_values(preferred))
             result['readMode'] = 'batch'
             for index, item in enumerate(expressions):
-                remember_expression(item, preferred[index])
+                remember_expression(item, preferred[index], scope)
         except Exception:
             values = None
     if values is None or len(values) != len(expressions):
@@ -828,7 +830,7 @@ def do_monitor(args):
             for candidate in expression_candidates(expression, scope):
                 try:
                     value = text(application.read_value(candidate))
-                    remember_expression(expression, candidate)
+                    remember_expression(expression, candidate, scope)
                     break
                 except Exception as error:
                     last_error = error
@@ -866,8 +868,6 @@ def handle(command, args):
         return do_set_target(args)
     if command == 'scan':
         return do_scan(args)
-    if command == 'online-change':
-        return do_online_change(args)
     if command == 'start':
         return do_start(args)
     if command == 'stop':
@@ -963,6 +963,10 @@ class CodesysOnlineSession {
     this.commandPath = '';
     this.readyPath = '';
     this.stopPath = '';
+    // 命令串行队列：worker 只认一个命令文件，两个 send() 同时在飞时后写的会覆盖
+    // 前一条，前一条只能等到超时。界面上的"在线状态看一会掉了、下一次轮询又连回来"
+    // 正是 monitor 读值 / 8 秒 status 轮询 / 在线动作三者重叠造成的。见 send()。
+    this.sendQueue = Promise.resolve()
   }
 
   get running() {
@@ -981,7 +985,16 @@ class CodesysOnlineSession {
     return path.join(this.workDir, `${this.resultPrefix}${seq}.json`);
   }
 
-  async send(command, args = {}, timeoutMs = 120000) {
+  send(command, args = {}, timeoutMs = 120000) {
+    // 排队执行：超时从**真正轮到这条命令**时开始算，而不是从调用时算 ——
+    // 否则一次慢 monitor 会让排在后面的 status 还没发出去就先超时。
+    const run = () => this._sendCommand(command, args, timeoutMs)
+    const next = this.sendQueue.then(run, run)
+    this.sendQueue = next.then(() => undefined, () => undefined)
+    return next
+  }
+
+  async _sendCommand(command, args = {}, timeoutMs = 120000) {
     if (!ONLINE_COMMANDS.includes(command)) throw Object.assign(new Error(`不支持的在线命令：${command}`), { code: 'CODESYS_ONLINE_COMMAND_INVALID' });
     if (!this.running) throw Object.assign(new Error(this.lastError || '在线会话未启动'), { code: 'CODESYS_ONLINE_SESSION_NOT_RUNNING' });
     const seq = this.writeCommand(command, args);
@@ -1054,6 +1067,7 @@ class CodesysOnlineSession {
     const stderrFd = fs.openSync(stderrPath, 'a');
     const args = [`--profile="${this.profile}"`, '--noUI', `--runscript="${scriptPath}"`];
     this.seq = 0;
+    this.sendQueue = Promise.resolve();
     this.ready = null;
     this.lastError = '';
     this.startedAt = new Date().toISOString();

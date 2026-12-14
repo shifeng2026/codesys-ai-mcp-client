@@ -42,14 +42,13 @@ const PROJECT_ACTIONS = new Set(['inspect-project', 'create-pou', 'create-gvl', 
 // in `online-download` alone.
 const ONLINE_ACTIONS = Object.freeze([
   'online-login', 'online-logout', 'online-download',
-  'online-change', 'online-start', 'online-stop', 'online-reset',
+  'online-start', 'online-stop', 'online-reset',
   'online-write', 'online-force', 'online-unforce',
 ]);
 const ONLINE_ACTION_CAPABILITY = Object.freeze({
   'online-login': 'login',
   'online-logout': 'logout',
   'online-download': 'download',
-  'online-change': 'online-change',
   'online-start': 'start',
   'online-stop': 'stop',
   'online-reset': 'reset',
@@ -63,7 +62,6 @@ const ONLINE_ACTION_COMMAND = Object.freeze({
   'online-login': 'login',
   'online-logout': 'logout',
   'online-download': 'download',
-  'online-change': 'online-change',
   'online-start': 'start',
   'online-stop': 'stop',
   'online-reset': 'reset',
@@ -71,9 +69,9 @@ const ONLINE_ACTION_COMMAND = Object.freeze({
   'online-force': 'force',
   'online-unforce': 'unforce',
 });
-// CODESYS 暴露的 12 项在线能力，全部保留用于审计与报告。
+// CODESYS 暴露的 11 项在线能力，全部保留用于审计与报告。
 const PLC_ONLINE_CAPABILITIES = Object.freeze([
-  'login', 'logout', 'download', 'online-change', 'write-variable', 'start', 'stop', 'reset', 'debug', 'breakpoint', 'step', 'force',
+  'login', 'logout', 'download', 'write-variable', 'start', 'stop', 'reset', 'debug', 'breakpoint', 'step', 'force',
 ]);
 // 这 3 项本版本的 ScriptEngine **没有任何接口**（set_breakpoint / step_* / debug 在
 // 21.5MB 官方 API dump 里全部不存在），不是被禁止，而是够不着。
@@ -325,6 +323,21 @@ const CONSOLE_WARNING_RES = Object.freeze([
 const CONSOLE_MESSAGE_CODE_RE = /\bC0\d{3}\b/;
 const BUILD_ACTIONS = new Set(['build', 'rebuild', 'apply-and-build']);
 const COMPILE_ERROR_PREVIEW_LIMIT = 10;
+// ── T230：编译结果的**兜底通道** ──────────────────────────────────────────────
+// 现场报障（用户原话）：「之前修复过现在依然这样」——「离线编译（全量重建）」永远
+// 「无法判定编译结果」。查到的真因不是解析，而是**取数**：
+//   · 常驻 worker 的编译汇总行只存在于它 stderr/stdout 日志文件的**新增字节**里，
+//     而现场那三个 worker 的日志全是 0 字节（`worker/<token>/offline-worker.stderr.log`
+//     自创建从未被写过；同一秒 spawn 的 CODESYS 进程却真的编译了 8–10 秒）；
+//   · 同时 Python 侧的消息 API 调用是错的（见 collect_build_messages 的注释），
+//     所以"结构化消息"这条通道也永远是空表；
+//   · 两条通道同时为空 ⇒ 只有 unknown。上一轮修的是**解析与显示**，取数一侧一行没动，
+//     所以问题原样复现。
+// 这里加一条**结果无关**的兜底：常驻路径判不出结果时，用单发冷进程（管道）再编译一次 ——
+// 真机上那条管道是唯一被证明能抓到 `编译完成 -- N错误,M警告` 的路径（见 readWorkerLogChunk
+// 的注释与离线探针实测）。一旦兜底被触发，本会话后续编译直接走冷进程，避免每次编译都
+// 先白花一次常驻尝试（worker 生命周期内不会自愈，真正的自愈点是 TaskHive 重启）。
+const COMPILE_COLD_COOLDOWN_MS = 30 * 60 * 1000;
 
 // 从最后一行往前找汇总行：CODESYS 把总结打在输出末尾，而 `附加代码检查完成-0 个错误`
 // 这种中途统计行不会覆盖它。
@@ -687,6 +700,16 @@ function sidecarsOf(projectPath) {
     .map((entry) => entry.full);
 }
 
+// 在线会话的工程副本必须带上源工程旁边的 CODESYS 编译/启动信息（.compileinfo /
+// .bootinfo …）。只复制 .project 会让 CODESYS 认为“无匹配的编译信息”，登录时
+// 自动替换/下载应用并把 PLC 停掉——这正是现场“登录就停止/下载”的根因。
+function copyProjectSidecars(sourceProject, targetDir) {
+  fs.mkdirSync(targetDir, { recursive: true });
+  for (const source of sidecarsOf(sourceProject)) {
+    try { fs.copyFileSync(source, path.join(targetDir, path.basename(source))); } catch { /* sidecar is optional */ }
+  }
+}
+
 // 一次动作的**服务体**：所有 CODESYS 调用都在 handle_request(request) 里。
 //
 // 为什么这段 Python 是**一份文本、两处产出**（单发脚本 / 常驻 worker）：
@@ -878,37 +901,108 @@ def apply_project_changes(project, changes):
             raise Exception('Unsupported batch operation: ' + operation)
     return applied
 
+# ── 编译消息采集（T230）──────────────────────────────────────────────────────
+# 本机 CODESYS V3.5 SP20 Patch 4 / ScriptEngine.plugin 4.1.0.0 的**真实**签名（离线探针实测）：
+#   system.get_message_objects(category: Guid|str, severities: Severity) -> IList[IScriptMessage]
+#   system.get_messages(category: Guid|str)                            -> IList[str]
+#   system.get_message_categories()                                    -> IList[...]
+#   Severity 枚举只有 Error / FatalError / Warning / Information / Text（**没有** All / Any）。
+# 旧实现把字符串 'Compiler' 当成类别传进去，并使用了一个并不存在的 "全部严重度" 枚举值：
+# 前者让 CODESYS 直接抛
+#   SystemError: GUID 应包含带 4 个短划线的 32 位数
+# 而"全部严重度"这个枚举值根本不存在 —— 这些异常被裸 except 吞掉，于是**消息列表永远是空的**，
+# 结构化的错误数/警告数永远取不到。这一版按真实签名取：先枚举类别（GUID），再按 5 个
+# severity 逐个取对象；对象取不到时才退回 get_messages 的字符串形态。取不到就返回空表，
+# 并**把诊断一起带回去**（messageApi 字段），不再静默。
+MESSAGE_SEVERITY_LEVELS = (
+    ('Error', 'Error'),
+    ('FatalError', 'Error'),
+    ('Warning', 'Warning'),
+    ('Information', 'Info'),
+    ('Text', 'Info'),
+)
+
+def message_text_of(item):
+    try:
+        return str(item.text)
+    except Exception:
+        return str(item)
+
+def classify_message_text(value):
+    # 只用于 get_messages() 那种**纯字符串**形态：没有 severity 字段，只能按行首分类。
+    # 分类必须保守：把一行误判成 Info 会让"失败"藏起来，误判成 Error 只会更保守。
+    text = str(value or '')
+    head = text[:24]
+    lowered = head.lower()
+    if 'warning:' in lowered or u'\u8b66\u544a' in head:  # 警告
+        return 'Warning'
+    if 'error:' in lowered or u'\u9519\u8bef' in head:  # 错误
+        return 'Error'
+    return 'Info'
+
+def has_compiler_message_code(value):
+    # 形如 编译: Text: C0032: ... 的四位消息码是失败行（与宿主侧 CONSOLE_MESSAGE_CODE_RE 同义）。
+    text = str(value or '')
+    length = len(text)
+    index = 0
+    while index + 5 <= length:
+        chunk = text[index:index + 5]
+        if chunk[0] in ('C', 'c') and chunk[1:5].isdigit():
+            return True
+        index += 1
+    return False
+
 def collect_build_messages():
-    # SP20 declares get_message_objects(category, severities). The old no-argument
-    # call raised TypeError inside a bare except, so the message list was ALWAYS
-    # empty and the workbench only ever showed stderr-derived diagnostics. Probe
-    # the real signatures at runtime instead of hard-coding one build's shape.
-    categories = [None, '', 'Compiler', 'Build']
-    severities = []
+    diagnostics = {'categories': 0, 'objectCount': 0, 'stringCount': 0, 'messageCount': 0, 'errors': []}
+    collected = []
+    seen = set()
+    def add(severity, text):
+        value = str(text or '').strip()
+        if not value:
+            return
+        key = severity + u'\\u0000' + value
+        if key in seen:
+            return
+        seen.add(key)
+        collected.append({'severity': severity, 'text': value})
+    categories = []
     try:
-        for name in ('All', 'Any', 'Error', 'Warning', 'Information'):
-            try: severities.append(getattr(Severity, name))
-            except: pass
-    except: pass
-    severities.append(None)
+        categories = list(system.get_message_categories() or [])
+    except Exception as error:
+        diagnostics['errors'].append('get_message_categories: ' + str(error)[:200])
+    diagnostics['categories'] = len(categories)
+    levels = []
+    for name, mapped in MESSAGE_SEVERITY_LEVELS:
+        try:
+            levels.append((name, mapped, getattr(Severity, name)))
+        except Exception:
+            pass
     for category in categories:
-        for severity in severities:
-            for call in (lambda c=category, s=severity: system.get_message_objects(c, s),
-                         lambda c=category: system.get_message_objects(c)):
-                try:
-                    value = call()
-                except:
-                    continue
-                if value is None: continue
-                try:
-                    items = list(value)
-                except:
-                    continue
-                if items: return items
-    try:
-        return [{'severity': 'Info', 'text': str(message)} for message in (system.get_messages('Compiler') or [])]
-    except:
-        return []
+        before = len(collected)
+        for name, mapped, severity in levels:
+            try:
+                items = list(system.get_message_objects(category, severity) or [])
+            except Exception as error:
+                diagnostics['errors'].append('get_message_objects(%s): %s' % (name, str(error)[:120]))
+                continue
+            for item in items:
+                add(mapped, message_text_of(item))
+                diagnostics['objectCount'] += 1
+        if len(collected) == before:
+            # 对象通道没有东西时，同一个类别可能只暴露字符串形态（get_messages）。
+            try:
+                for line in (system.get_messages(category) or []):
+                    text = str(line)
+                    severity = classify_message_text(text)
+                    if severity == 'Info' and has_compiler_message_code(text):
+                        severity = 'Error'
+                    add(severity, text)
+                    diagnostics['stringCount'] += 1
+            except Exception as error:
+                diagnostics['errors'].append('get_messages: ' + str(error)[:120])
+    diagnostics['messageCount'] = len(collected)
+    globals()['_LAST_BUILD_MESSAGE_DIAGNOSTICS'] = diagnostics
+    return collected
 
 def run_project_build(project, action):
     application = value_or(project, 'active_application', None)
@@ -1209,6 +1303,8 @@ def handle_request(request):
     project_path = request.get('projectPath', '')
     # 每次请求都归零：常驻 worker 一个进程服务很多次动作，跨请求累计的计数器会撒谎。
     globals()['_SAVE_CALLS'] = 0
+    # T230：消息 API 的诊断同理 —— 上一次编译取到什么，绝不能被当成这一次的。
+    globals()['_LAST_BUILD_MESSAGE_DIAGNOSTICS'] = {}
     # ── 两条控制型请求：只管理"已打开的工程对象"，不碰工程内容 ───────────────────
     #   · release-project：宿主准备覆盖工作副本文件之前，先让 CODESYS 放开句柄。
     #     Windows 上覆盖一个仍被 CODESYS 持有的 .project 会失败，所以"复用已打开的
@@ -1349,6 +1445,8 @@ def handle_request(request):
                     stamp('buildMs', step)
                     result['messages'] = messages[-1000:]
                     result.update(build_result_fields(messages))
+                    # T230：消息 API 这一趟到底取到了什么，必须随结果回传（取不到也要看得见）。
+                    result['messageApi'] = globals().get('_LAST_BUILD_MESSAGE_DIAGNOSTICS') or {}
                 elif request.get('includeTree') is not False:
                     # 只落盘的路径不编译，也就不产生编译消息：显式给出空表，别让调用方
                     # 把"没编译"读成"编译通过、0 错误"。
@@ -1363,9 +1461,17 @@ def handle_request(request):
                     stamp('treeMs', step)
             elif action == 'export-xml':
                 target_name = request.get('objectName', '')
-                target = find_one(project, target_name) if target_name else project
                 reporter = TaskHiveExportReporter()
-                target.export_xml(reporter, request['xmlPath'], True)
+                if target_name:
+                    target = find_one(project, target_name)
+                    target.export_xml(reporter, request['xmlPath'], True)
+                else:
+                    # IScriptProject.export_xml(reporter, objects, path, recursive):
+                    # the second argument is the object collection, NOT a path.
+                    # Passing the path string here made CODESYS iterate the string
+                    # as characters (the "Could not cast ... in System.Char" error).
+                    export_objects = project.get_children(False) or []
+                    project.export_xml(reporter, export_objects, request['xmlPath'], True)
                 result['xmlPath'] = request['xmlPath']
                 result['messages'] = reporter.messages
             elif action == 'import-xml':
@@ -1377,11 +1483,24 @@ def handle_request(request):
                 result['xmlPath'] = request['xmlPath']
                 result['messages'] = reporter.messages
             elif action == 'build' or action == 'rebuild':
+                # 编译（含全量重建）必须在**新打开的工程**上跑：常驻 worker 复用已打开、
+                # 未变化的工程时，application.build()/rebuild() 会静默完成（约 2–3 秒、
+                # 零条消息），面板解析不到「N错误,N警告」汇总行就只能判「未知」。这里在
+                # 复用时强制放掉旧句柄、重新打开一次，保证每次编译都真实重编并产出可解析汇总。
+                if globals().get('PERSIST_OPEN_PROJECT') and project_reused:
+                    _reopen = time.time()
+                    close_cached_project()
+                    project, project_reused = acquire_project(project_path)
+                    result['openReused'] = 0
+                    result['heldProjectPath'] = project_path
+                    stamp('openMs', _reopen)
                 step = time.time()
                 messages = run_project_build(project, action)
                 stamp('buildMs', step)
                 result['messages'] = messages[-1000:]
                 result.update(build_result_fields(messages))
+                # T230：消息 API 这一趟到底取到了什么，必须随结果回传（取不到也要看得见）。
+                result['messageApi'] = globals().get('_LAST_BUILD_MESSAGE_DIAGNOSTICS') or {}
     except Exception:
         # 动作失败 ⇒ 内存里的工程可能已经被改到一半：**绝不能**留给下一次动作复用。
         # 安全网宁可让它下次重新 open（10–20 秒），也不拿一个半成品当"已保存的工程"。
@@ -1666,7 +1785,20 @@ class CodesysScriptEngine {
     this.offlineWorkerFailures = 0;
     this.offlineWorkerLog = typeof options.offlineWorkerLog === 'function' ? options.offlineWorkerLog : ((message) => console.log(`[codesys-offline-worker] ${message}`));
     this.offlineWorkerExitHook = false;
-    this.workerRoot = path.join(this.root, 'workspaces', 'codesys-scriptengine', 'worker');
+    // 编译族兜底（T230）：> Date.now() 期间编译动作**跳过常驻路径**，直接走单发冷进程。
+    // 由「常驻路径判不出编译结果」这一事实置位；见 COMPILE_COLD_COOLDOWN_MS 的说明。
+    this.compileColdUntil = 0;
+    // ── 交换目录按**进程**隔离（T230）───────────────────────────────────────────
+    // 同一个 TaskHive 里有两个 CodesysScriptEngine 实例、两个进程：
+    //   · Electron 主进程（工作台点击走的引擎）；
+    //   · DSH runtime 进程（插件里的 taskhive_codesys_* 工具各建一个）。
+    // startOfflineWorker 会把"同一个 workerRoot 下**其他** runToken 目录"整棵删掉，用来
+    // 清理上次没退干净的交换文件。共用根目录时，后启动的实例因此会删掉另一个实例
+    // **正在服务**的 worker 文件 —— 现场证据：`worker/b4ee848b4fc7` 里 .py / ready / 前两条
+    // ack 全被另一个引擎（21:09 起的 d5b1）的清理删掉了，只剩被进程占着删不掉的日志，
+    // 而那份日志此后再也读不到内容，于是每一次编译都只能判"未知"。
+    // 每个进程一个子目录 ⇒ 清理只影响自己的历史 runToken，跨进程互删不再可能。
+    this.workerRoot = path.join(this.root, 'workspaces', 'codesys-scriptengine', 'worker', `pid-${process.pid}`);
     // 预打开（T196 A 项）里"待绑定的那一个作业"。只留一个：下一个预打开把它顶掉。
     // 绑定接管它（takePreopenedJob）时清空；源变了 / 作业没了就作废。
     this.preopenedJob = null;
@@ -1905,14 +2037,13 @@ class CodesysScriptEngine {
       onlineActionCapabilities: { ...ONLINE_ACTION_CAPABILITY },
       plcOnlineCapabilities: [...PLC_ONLINE_CAPABILITIES],
       unsupportedOnlineCapabilities: [...UNSUPPORTED_ONLINE_CAPABILITIES],
-      // 这 9 项都只能通过工作台、在显式授权下到达；3 项无 API。
+      // 这 8 项都只能通过工作台、在显式授权下到达；3 项无 API。
       onlineAuthorizationRequired: true,
       onlineHardGateRequired: ['write-variable', 'reset', 'force'],
       onlineSessionModel: 'persistent-worker-process',
       plcLogin: 'authorized-only',
       plcLogout: 'authorized-only',
       plcDownload: 'authorized-only',
-      plcOnlineChange: 'authorized-only',
       plcStartStopReset: 'authorized-only',
       variableWrite: 'authorized-with-confirmation-phrase',
       force: 'authorized-with-confirmation-phrase',
@@ -2105,8 +2236,6 @@ class CodesysScriptEngine {
       gatewayName: String(input.gatewayName || '').trim(),
       gatewayGuid: String(input.gatewayGuid || '').trim(),
       address: String(input.address || '').trim(),
-      ipAddress: String(input.ipAddress || '').trim(),
-      port: Number(input.port) || 0,
       source: String(input.source || 'scan').trim() || 'scan',
       boundAt: new Date().toISOString(),
     };
@@ -2130,9 +2259,6 @@ class CodesysScriptEngine {
       gatewayName: override.gatewayName,
       gatewayGuid: override.gatewayGuid,
       address: override.address,
-      // ip 模式：走 set_gateway_and_ip_address（没有 getter，设完读不回来）
-      ipAddress: override.ipAddress,
-      port: override.port,
     }, 60000);
     if (this.onlineSession.ready) {
       this.onlineSession.ready.targetSource = override.source;
@@ -2226,19 +2352,50 @@ class CodesysScriptEngine {
     // "上一个进程还没退干净、下一个就启动"在 Windows 上直接 EBUSY（现场报错就是这个）。
     const runToken = crypto.randomBytes(6).toString('hex');
     const snapshotsDir = path.join(jobDir, 'snapshots');
-    const workProject = path.join(snapshotsDir, `online-session-${runToken}.project`);
-    // 上一轮留下的工程副本已经没有主人了（每个名字都带令牌），清掉免得越积越多；
-    // 还被旧进程占用的删不掉，忽略即可。
+    // 工程副本的**文件名必须与源工程同名**。CODESYS 的 application info 里
+    // “工程名称”取自 .project 文件名；以前副本叫 online-session-<token>.project，
+    // 登录时 CODESYS 会认为“工程与设备上的应用编译信息不匹配”，于是自动替换/
+    // 下载（应用名也变成 online-session-...），PLC 随之停机。用同名文件放进带
+    // token 的**子目录**：唯一性靠目录，工程名保持原样。
+    const workProjectDir = path.join(snapshotsDir, `online-session-${runToken}`);
+    const workProject = path.join(workProjectDir, path.basename(job.projectPath));
+    // 上一轮留下的工程副本已经没有主人了（每个目录都带令牌），清掉免得越积越多；
+    // 还被旧进程占用的删不掉，忽略即可。兼容旧版本的“同名文件”布局。
     try {
-      for (const name of fs.readdirSync(snapshotsDir)) {
-        if (!/^online-session(-[0-9a-f]+)?\.project$/.test(name)) continue;
-        try { fs.unlinkSync(path.join(snapshotsDir, name)); } catch { /* still held by an exiting worker */ }
+      for (const entry of fs.readdirSync(snapshotsDir, { withFileTypes: true })) {
+        if (entry.isDirectory() && /^online-session-[0-9a-f]+$/.test(entry.name)) {
+          try { fs.rmSync(path.join(snapshotsDir, entry.name), { recursive: true, force: true }); } catch { /* still held by an exiting worker */ }
+        } else if (entry.isFile() && /^online-session.*\.project$/.test(entry.name)) {
+          try { fs.unlinkSync(path.join(snapshotsDir, entry.name)); } catch { /* still held by an exiting worker */ }
+        }
       }
     } catch { /* no snapshot dir yet */ }
-    refreshInspectionSnapshot(job.projectPath, workProject);
+    // 最近一次成功「下载」后缓存的编译副本（源工程 + 下载时生成的 .compileinfo
+    // 等 sidecar）。只要源工程没改过，下一轮登录就用它当工作副本：CODESYS 由此
+    // 看到与 PLC 上应用完全一致的编译信息，登录(Keep) 才不会静默替换/下载、把
+    // PLC 停在 STOP。源工程改过则缓存失效，按新内容重新走下载。
+    const sourceSha256 = sha256(job.projectPath);
+    const compiledDir = String(job.onlineCompiledDir || '');
+    const cachedProject = compiledDir ? path.join(compiledDir, path.basename(job.projectPath)) : '';
+    const cacheUsable = Boolean(compiledDir && job.onlineCompiledSourceSha256 === sourceSha256
+      && cachedProject && fs.existsSync(cachedProject)
+      && sidecarsOf(cachedProject).some((file) => /\.compileinfo$/i.test(file)));
+    fs.mkdirSync(path.dirname(workProject), { recursive: true });
+    if (cacheUsable) {
+      for (const entry of listFiles(compiledDir)) {
+        try { fs.copyFileSync(entry.full, path.join(path.dirname(workProject), entry.name)); } catch { /* optional cache file */ }
+      }
+    } else {
+      refreshInspectionSnapshot(job.projectPath, workProject);
+      // 源工程目录里已有的编译信息也一并带进副本；这是不缓存时最接近“不下载登录”的
+      // 状态（例如工程刚在原生 CODESYS 里编译/下载过）。
+      copyProjectSidecars(job.projectPath, path.dirname(workProject));
+    }
     job.onlineProjectPath = workProject;
+    job.onlineUsedCompiledCache = cacheUsable;
     // 走锁 + 原子写：这份元数据可能和同一作业上的其他动作并发更新。
     await this.updateJob(job.jobId, (current) => { current.onlineProjectPath = workProject; });
+
     const workDir = path.join(jobDir, 'online');
     const session = new CodesysOnlineSession({
       exePath: doctor.exePath,
@@ -2260,14 +2417,12 @@ class CodesysScriptEngine {
     // .project。这样一来，在线进程空闲退出、或换了一个新进程之后，界面上的
     // 「已绑定」仍然是真的，而不是只活了一次会话。
     const bound = job.onlineTargetOverride;
-    if (bound && (bound.address || bound.ipAddress)) {
+    if (bound && bound.address) {
       try {
         const applied = await session.send('set-target', {
           gatewayName: String(bound.gatewayName || ''),
           gatewayGuid: String(bound.gatewayGuid || ''),
           address: String(bound.address || ''),
-          ipAddress: String(bound.ipAddress || ''),
-          port: Number(bound.port) || 0,
         }, 60000);
         ready.boundTarget = { ...bound, appliedAt: new Date().toISOString() };
         ready.targetSource = String(bound.source || 'scan');
@@ -2279,6 +2434,41 @@ class CodesysScriptEngine {
       }
     }
     return { session, ready, workProject, workDir };
+  }
+
+  // 「下载」成功后，把源工程（未改）与下载时 CODESYS 生成在副本目录里的
+  // .compileinfo/.bootinfo 等 sidecar 缓存起来。下一次登录复用这份缓存，CODESYS
+  // 看到与 PLC 一致的编译信息，就不会再触发自动替换/下载。
+  async cacheCompiledOnlineProject(job) {
+    const workProject = String(job.onlineProjectPath || '');
+    if (!workProject || !fs.existsSync(workProject)) return false;
+    let currentSourceSha256 = '';
+    try { currentSourceSha256 = sha256(job.projectPath); } catch { return false; }
+    // 下载动作开始时校验过 job.currentSha256；如果下载期间工程又被改过，就不缓存
+    // （缓存进去的“源码”和刚从下载到 PLC 的编译结果就不再对应了）。
+    if (job.currentSha256 && currentSourceSha256 !== job.currentSha256) return false;
+    const jobDir = this.jobPath(job.jobId);
+    const cacheDir = path.join(jobDir, 'online-compiled');
+    try { fs.rmSync(cacheDir, { recursive: true, force: true }); } catch { /* previous cache */ }
+    fs.mkdirSync(cacheDir, { recursive: true });
+    // 优先缓存**真正被下载的那个工作副本**（内容与刚写到 PLC 的编译结果一一对应）；
+    // 它在 CODESYS 打开期间有时是只读共享，失败时退回源工程（下载前已校验源未变）。
+    try {
+      fs.copyFileSync(workProject, path.join(cacheDir, path.basename(job.projectPath)));
+    } catch {
+      try { fs.copyFileSync(job.projectPath, path.join(cacheDir, path.basename(job.projectPath))); } catch { return false; }
+    }
+    copyProjectSidecars(workProject, cacheDir);
+    if (!listFiles(cacheDir).some((entry) => /\.compileinfo$/i.test(entry.name))) {
+      try { fs.rmSync(cacheDir, { recursive: true, force: true }); } catch { /* best effort */ }
+      return false;
+    }
+    await this.updateJob(job.jobId, (current) => {
+      current.onlineCompiledDir = cacheDir;
+      current.onlineCompiledSourceSha256 = currentSourceSha256;
+      current.onlineCompiledAt = new Date().toISOString();
+    });
+    return true;
   }
 
   async runOnlineAction(action, input = {}, exec = {}) {
@@ -2294,10 +2484,10 @@ class CodesysScriptEngine {
     const { job } = this.readJob(input.jobId);
     timings.jobRead = Date.now() - actionStartedAt;
 
-    // 绑定是登录 / 下载 / 在线修改的前置条件：没有绑定过设备时，绝不去连"工程文件里
+    // 绑定是登录 / 下载的前置条件：没有绑定过设备时，绝不去连"工程文件里
     // 碰巧配着的那台"（用户口径：「我都没有绑定设备 为什么可以登录？明显不合理」）。
     // 界面已经把这几个按钮禁用了，这里是第二道锁：绕过界面直接发 IPC 也一样拒绝。
-    const REQUIRES_BOUND_TARGET = ['online-login', 'online-download', 'online-change'];
+    const REQUIRES_BOUND_TARGET = ['online-login', 'online-download'];
     if (REQUIRES_BOUND_TARGET.includes(action) && !job.onlineTargetOverride) {
       throw Object.assign(
         new Error('尚未绑定设备：请先在工作台点「扫描设备」选中一台 PLC（或手动填写目标并应用），再登录/下载。工程文件里配置的目标不作为登录依据。'),
@@ -2339,10 +2529,15 @@ class CodesysScriptEngine {
       commandArgs.resetOption = String(input.resetOption || 'warm');
       commandArgs.forceKill = input.forceKill === true;
     }
-    const defaultTimeout = (command === 'download' || command === 'online-change') ? 300000 : 120000;
+    const defaultTimeout = command === 'download' ? 300000 : 120000;
     const commandStartedAt = Date.now();
     const value = await session.send(command, commandArgs, Number(input.timeoutMs) || defaultTimeout);
     timings.onlineCommand = Date.now() - commandStartedAt;
+
+    if (command === 'download') {
+      // 只有显式下载成功后才刷新编译副本缓存；登录本身永远不会创建缓存。
+      try { await this.cacheCompiledOnlineProject(job); } catch { /* cache is an optimization, never fail the download */ }
+    }
 
     if (command === 'logout') {
       // An explicit logout ends the session: the persistent process exists only
@@ -2400,7 +2595,7 @@ class CodesysScriptEngine {
 
   jobPath(jobId) {
     const value = String(jobId || '').trim();
-    if (!/^[a-z0-9][a-z0-9-]{5,100}$/i.test(value)) throw Object.assign(new Error('ScriptEngine 作业 ID 无效'), { code: 'CODESYS_SCRIPTENGINE_JOB_INVALID' });
+    if (!/^[a-z0-9][a-z0-9-]{5,100}$/i.test(value)) throw Object.assign(new Error(`ScriptEngine 作业 ID 无效（收到 ${value ? `"${value}"` : '空值'}）：请先用 stage-project 或 create-project 建立隔离作业并复用其返回的 jobId，或从 taskhive_codesys_workbench 读取当前绑定的 jobId；jobId 形如 stage-<时间戳>-<8位十六进制>，不要自行编造。`), { code: 'CODESYS_SCRIPTENGINE_JOB_INVALID' });
     const target = path.join(this.jobsRoot, value);
     if (!inside(this.jobsRoot, target)) throw Object.assign(new Error('ScriptEngine 作业越界'), { code: 'CODESYS_SCRIPTENGINE_JOB_OUTSIDE_ROOT' });
     return target;
@@ -2564,6 +2759,9 @@ class CodesysScriptEngine {
     }
 
     // 4) 在线会话的工程副本：每开一次会话就换一个令牌名，除了当前那个其余都没有主人。
+    //    新布局是 snapshots/online-session-<token>/<原工程名>.project（文件名保持
+    //    与源工程同名，登录时 CODESYS 才不会认为编译信息不匹配）；旧版本则是
+    //    snapshots/online-session-<token>.project 单个文件，这里一并清理。
     const snapshotsDir = path.join(jobDir, 'snapshots');
     const currentOnline = job.onlineProjectPath ? path.resolve(job.onlineProjectPath) : '';
     for (const entry of listFiles(snapshotsDir)) {
@@ -2571,6 +2769,20 @@ class CodesysScriptEngine {
       if (currentOnline && path.resolve(entry.full) === currentOnline) { kept.push({ path: path.relative(jobDir, entry.full), reason: 'current-online-session' }); continue; }
       if (now - entry.at < minArtifactAgeMs) { kept.push({ path: path.relative(jobDir, entry.full), reason: 'recent-online-session-copy' }); continue; }
       removeWithSidecars(entry.full, 'stale-online-session-copy');
+    }
+    let sessionDirs = [];
+    try { sessionDirs = fs.readdirSync(snapshotsDir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && /^online-session-[0-9a-f]+$/.test(entry.name)); } catch { /* no snapshots dir */ }
+    for (const entry of sessionDirs) {
+      const dirPath = path.join(snapshotsDir, entry.name);
+      const isCurrent = currentOnline && (currentOnline === path.resolve(dirPath) || currentOnline.startsWith(`${path.resolve(dirPath)}${path.sep}`));
+      if (isCurrent) { kept.push({ path: path.relative(jobDir, dirPath), reason: 'current-online-session' }); continue; }
+      let newest = 0;
+      for (const file of listFiles(dirPath)) newest = Math.max(newest, file.at);
+      if (newest && now - newest < minArtifactAgeMs) { kept.push({ path: path.relative(jobDir, dirPath), reason: 'recent-online-session-copy' }); continue; }
+      try {
+        fs.rmSync(dirPath, { recursive: true, force: true });
+        removed.push({ path: path.relative(jobDir, dirPath), bytes: 0, reason: 'stale-online-session-copy' });
+      } catch { kept.push({ path: path.relative(jobDir, dirPath), reason: 'online-session-copy-in-use' }); }
     }
 
     // 5) 原子写在崩溃后留下的临时文件（`.job.json.<pid>.<rand>.tmp`）。
@@ -2689,7 +2901,7 @@ class CodesysScriptEngine {
     fs.copyFileSync(sourcePath, projectPath);
     fs.copyFileSync(sourcePath, baselinePath);
     const hash = sha256(projectPath);
-    const job = { jobId, state: 'staged', sourcePath, sourceProjectModified: false, projectPath, baselinePath, baselineSha256: hash, currentSha256: hash, snapshots: [{ id: '000-baseline', path: baselinePath, sha256: hash, reason: 'immutable-source-copy' }], actions: [], createdAt: new Date().toISOString(), policy: this.policy() };
+    const job = { jobId, mode: 'isolated-copy', state: 'staged', sourcePath, sourceProjectModified: false, projectPath, baselinePath, baselineSha256: hash, currentSha256: hash, snapshots: [{ id: '000-baseline', path: baselinePath, sha256: hash, reason: 'immutable-source-copy', createdAt: new Date().toISOString() }], actions: [], createdAt: new Date().toISOString(), policy: this.policy() };
     const metadataPath = path.join(jobDir, 'job.json');
     this.writeJob(metadataPath, job);
     const result = { ok: true, action: 'stage-project', jobId, state: job.state, sourcePath, projectPath, sourceProjectModified: false, baselineSha256: hash, policy: this.policy() };
@@ -2836,14 +3048,14 @@ class CodesysScriptEngine {
     fs.mkdirSync(snapshotsDir, { recursive: true });
     const rawName = String(input.name || 'TaskHiveOffline').trim().replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 80) || 'TaskHiveOffline';
     const projectPath = path.join(projectDir, `${rawName}.project`);
-    const job = { jobId, state: 'creating', sourcePath: '', sourceProjectModified: false, projectPath, baselinePath: '', baselineSha256: '', currentSha256: '', snapshots: [], actions: [], createdAt: new Date().toISOString(), policy: this.policy() };
+    const job = { jobId, mode: 'isolated-copy', state: 'creating', sourcePath: '', sourceProjectModified: false, projectPath, baselinePath: '', baselineSha256: '', currentSha256: '', snapshots: [], actions: [], createdAt: new Date().toISOString(), policy: this.policy() };
     const metadataPath = path.join(jobDir, 'job.json');
     this.writeJob(metadataPath, job);
     await this.invokeOfflineScript('create-project', jobDir, { action: 'create-project', projectPath }, input.timeoutMs, exec.signal);
     const baselinePath = path.join(snapshotsDir, '000-baseline.project');
     fs.copyFileSync(projectPath, baselinePath);
     const hash = sha256(projectPath);
-    Object.assign(job, { state: 'ready', baselinePath, baselineSha256: hash, currentSha256: hash, snapshots: [{ id: '000-baseline', path: baselinePath, sha256: hash, reason: 'created-project' }] });
+    Object.assign(job, { state: 'ready', baselinePath, baselineSha256: hash, currentSha256: hash, snapshots: [{ id: '000-baseline', path: baselinePath, sha256: hash, reason: 'created-project', createdAt: new Date().toISOString() }] });
     this.writeJob(metadataPath, job);
     return { ok: true, action: 'create-project', jobId, projectPath, sourceProjectModified: false, sha256: hash, policy: this.policy() };
   }
@@ -3064,7 +3276,7 @@ class CodesysScriptEngine {
     }
     if ((action === 'inspect-project' || (action === 'apply-and-build' && result?.payload?.objects)) && result?.payload) {
       result.payload.sourceProjectPath = job.projectPath;
-      result.payload.inspectionMode = request.inspectionMode || (action === 'apply-and-build' ? 'post-write-refresh' : undefined);
+      result.payload.inspectionMode = request.inspectionMode || (action === 'apply-and-build' ? 'post-write-refresh' : 'isolated-copy');
       result.payload.activeProject = job.activeProject || null;
     }
     job.currentSha256 = this.sha256Validated(job.projectPath, trace);
@@ -3156,7 +3368,7 @@ class CodesysScriptEngine {
   diff(input = {}) {
     const { job } = this.readJob(input.jobId);
     const currentSha256 = sha256(job.projectPath);
-    const result = { ok: true, action: 'diff', jobId: job.jobId, mode: job.mode || 'isolated-copy', sourcePath: job.sourcePath || '', projectPath: job.projectPath, changed: currentSha256 !== job.baselineSha256, baselineSha256: job.baselineSha256, currentSha256, sourceProjectModified: job.mode === 'direct-source' && currentSha256 !== job.baselineSha256, snapshots: job.snapshots.map(({ id, path: snapshotPath, sha256: hash, reason, createdAt }) => ({ id, path: snapshotPath, sha256: hash, reason, createdAt })) };
+    const result = { ok: true, action: 'diff', jobId: job.jobId, mode: job.mode || 'isolated-copy', sourcePath: job.sourcePath || '', projectPath: job.projectPath, changed: currentSha256 !== job.baselineSha256, baselineSha256: job.baselineSha256, currentSha256, sourceProjectModified: job.mode === 'direct-source' && currentSha256 !== job.baselineSha256, snapshots: job.snapshots.map(({ id, path: snapshotPath, sha256: hash, reason, createdAt }) => ({ id, path: snapshotPath, sha256: hash, reason, createdAt: createdAt || '' })) };
     this.persistEvidence('codesys-scriptengine-offline-workbench.json', result);
     return result;
   }
@@ -3195,6 +3407,16 @@ class CodesysScriptEngine {
   async invokeOfflineScript(action, jobDir, request, timeoutMs = 180000, signal, trace = null) {
     const doctor = this.doctor({ persist: true });
     if (!doctor.ready) throw Object.assign(new Error('CODESYS ScriptEngine 未就绪'), { code: 'CODESYS_SCRIPTENGINE_NOT_READY', details: doctor });
+    const safeTimeout = Math.max(10000, Math.min(300000, Number(timeoutMs) || 180000));
+    const compileFamily = BUILD_ACTIONS.has(action);
+    // ① 编译族熔断期内**直接走冷进程**：常驻路径已经证明在这台机器上取不到控制台
+    //    （worker 日志 0 字节）与结构化消息（消息 API 空表），先试常驻再回退只会让
+    //    每一次编译都多等约 10 秒。熔断由 ③ 置位，见 COMPILE_COLD_COOLDOWN_MS 的注释。
+    if (!this.persistentScriptEngine || (compileFamily && Date.now() < this.compileColdUntil)) {
+      if (compileFamily) await this.releaseProjectBeforeColdCompile(request?.projectPath, 'cold-compile');
+      return this.runColdOfflineScript(action, jobDir, request, doctor, safeTimeout, signal, trace);
+    }
+    // ② 常驻路径（原本的逻辑，一字未改；只是抽出了冷路径的公共实现）
     const runId = `${action}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const runDir = path.join(jobDir, 'runs', runId);
     fs.mkdirSync(runDir, { recursive: true });
@@ -3202,10 +3424,9 @@ class CodesysScriptEngine {
     const scriptPath = path.join(runDir, 'action.py');
     const resultPath = path.join(runDir, 'result.json');
     fs.writeFileSync(requestPath, `${JSON.stringify(request, null, 2)}\n`, 'utf8');
-    const safeTimeout = Math.max(10000, Math.min(300000, Number(timeoutMs) || 180000));
     const startedAt = Date.now();
     let stdout = ''; let stderr = ''; let processError = null; let workerInfo = null;
-    if (this.persistentScriptEngine && Date.now() >= this.offlineWorkerDisabledUntil) {
+    if (Date.now() >= this.offlineWorkerDisabledUntil) {
       try {
         const served = await this.invokePersistentScript(action, request, resultPath, safeTimeout, signal, trace);
         stdout = served.stdout;
@@ -3224,35 +3445,102 @@ class CodesysScriptEngine {
       }
     }
     if (!workerInfo) {
-      fs.writeFileSync(scriptPath, buildOfflineActionScript(requestPath, resultPath), 'utf8');
-      const args = [`--profile=\"${doctor.profile}\"`, '--noUI', `--runscript=\"${scriptPath}\"`];
-      const coldStartedAt = trace ? trace.begin() : null;
-      if (trace) trace.count('processStarts', 1);
-      let output = {};
-      try {
-        // encoding:'buffer' —— 见 decodeProcessText：CODESYS 的控制台输出是 GBK，按 UTF-8 解
-        // 会得到一片 U+FFFD（编译输出面板里显示成乱码的根因）。
-        output = await this.runProcess(doctor.exePath, args, { cwd: runDir, windowsHide: true, windowsVerbatimArguments: process.platform === 'win32', timeout: safeTimeout, maxBuffer: 4 * 1024 * 1024, signal, encoding: 'buffer' });
-      } catch (error) {
-        output = error || {};
-        processError = { code: error?.code || null, signal: error?.signal || null, killed: Boolean(error?.killed), message: String(error?.message || error).slice(0, 4000) };
-      }
-      if (trace) {
-        // 冷启动里"启动"和"干活"在同一个进程里，拆不开 —— 如实标注整段耗时。
-        trace.end('pythonStartMs', coldStartedAt);
-        trace.count('pythonIsColdProcessTotal', 1);
-        trace.count('pythonReused', 0);
-      }
-      stdout = decodeProcessText(output?.stdout).slice(-32000);
-      stderr = decodeProcessText(output?.stderr).slice(-32000);
+      if (compileFamily) await this.releaseProjectBeforeColdCompile(request?.projectPath, 'cold-compile-fallback');
+      return this.runColdOfflineScript(action, jobDir, request, doctor, safeTimeout, signal, trace);
     }
-    return this.finalizeOfflineEvidence({ action, jobDir, runId, runDir, requestPath, scriptPath, resultPath, request, startedAt, stdout, stderr, processError, trace });
+    const evidence = this.finalizeOfflineEvidence({ action, jobDir, runId, runDir, requestPath, scriptPath, resultPath, request, startedAt, stdout, stderr, processError, trace, workerInfo });
+    // ③ 编译族兜底（T230）：常驻路径把两条取数通道都丢了（控制台 0 字节 + 消息 API 空表）⇒
+    //    结果只能是 unknown。此时用单发冷进程（管道）**再编译一次** —— 真机上那条管道是
+    //    唯一被证明抓得住 `编译完成 -- N错误,M警告` 的路径。拿到真实结果就返回它；两次都
+    //    拿不到才保留 unknown（绝不把"读不到"当成"0 错误"）。
+    //    只对 build / rebuild 兜底：apply-and-build 重跑一次会把已经提交的改动**再应用一遍**，
+    //    代价与风险都不值得；它靠 ① 修好的消息 API 通道（现场那份代码就是被这条通道救回来的）。
+    const retryEligible = action === 'build' || action === 'rebuild';
+    if (retryEligible && evidence.compile && evidence.compile.succeeded === null && evidence.buildSkipped !== true
+      && this.coldCompileAvailable(doctor)) {
+      this.compileColdUntil = Date.now() + COMPILE_COLD_COOLDOWN_MS;
+      if (trace) trace.count('compileColdRetries', 1);
+      this.offlineWorkerLog('compile result is unknown on the persistent path (no console summary and no structured messages); retrying the compile once in a cold single-process run');
+      await this.releaseProjectBeforeColdCompile(request?.projectPath, 'cold-compile-retry');
+      try {
+        const retried = await this.runColdOfflineScript(action, jobDir, request, doctor, safeTimeout, signal, trace, { coldRetry: true });
+        if (retried.compile && retried.compile.succeeded !== null) return retried;
+        evidence.coldRetry = { attempted: true, ok: false, reason: 'cold retry also produced no parseable compile summary' };
+      } catch (error) {
+        evidence.coldRetry = { attempted: true, ok: false, reason: String(error?.message || error).slice(0, 400) };
+      }
+    }
+    return evidence;
+  }
+
+  // 单发（每动作一个冷进程）路径：CODESYS 的控制台走**管道**，是编译汇总行在真机上唯一
+  // 被证明抓得住的通道。常驻不可用的回退与"常驻判不出结果"的兜底都走它，所以它自带完整
+  // 的证据收尾（与常驻路径共用 finalizeOfflineEvidence，返回形状不可能漂移）。
+  async runColdOfflineScript(action, jobDir, request, doctor, safeTimeout, signal, trace, options = {}) {
+    const runId = `${action}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const runDir = path.join(jobDir, 'runs', runId);
+    fs.mkdirSync(runDir, { recursive: true });
+    const requestPath = path.join(runDir, 'request.json');
+    const scriptPath = path.join(runDir, 'action.py');
+    const resultPath = path.join(runDir, 'result.json');
+    fs.writeFileSync(requestPath, `${JSON.stringify(request, null, 2)}\n`, 'utf8');
+    fs.writeFileSync(scriptPath, buildOfflineActionScript(requestPath, resultPath), 'utf8');
+    const args = [`--profile="${doctor.profile}"`, '--noUI', `--runscript="${scriptPath}"`];
+    const startedAt = Date.now();
+    let stdout = ''; let stderr = ''; let processError = null;
+    const coldStartedAt = trace ? trace.begin() : null;
+    if (trace) trace.count('processStarts', 1);
+    let output = {};
+    try {
+      // encoding:'buffer' —— 见 decodeProcessText：CODESYS 的控制台输出是 GBK，按 UTF-8 解
+      // 会得到一片 U+FFFD（编译输出面板里显示成乱码的根因）。
+      output = await this.runProcess(doctor.exePath, args, { cwd: runDir, windowsHide: true, windowsVerbatimArguments: process.platform === 'win32', timeout: safeTimeout, maxBuffer: 4 * 1024 * 1024, signal, encoding: 'buffer' });
+    } catch (error) {
+      output = error || {};
+      processError = { code: error?.code || null, signal: error?.signal || null, killed: Boolean(error?.killed), message: String(error?.message || error).slice(0, 4000) };
+    }
+    if (trace) {
+      // 冷启动里"启动"和"干活"在同一个进程里，拆不开 —— 如实标注整段耗时。
+      trace.end('pythonStartMs', coldStartedAt);
+      trace.count('pythonIsColdProcessTotal', 1);
+      trace.count('pythonReused', 0);
+    }
+    stdout = decodeProcessText(output?.stdout).slice(-32000);
+    stderr = decodeProcessText(output?.stderr).slice(-32000);
+    const evidence = this.finalizeOfflineEvidence({ action, jobDir, runId, runDir, requestPath, scriptPath, resultPath, request, startedAt, stdout, stderr, processError, trace, workerInfo: null });
+    if (options.coldRetry === true) evidence.coldRetry = true;
+    return evidence;
+  }
+
+  // 能不能真的再跑一次冷进程：只有**真实存在**的 CODESYS 可执行文件才行。契约测试把
+  // doctor 桩成 `C:\fake\CODESYS.exe`（用注入的进程仿真器跑宿主逻辑），那里绝不能真的去
+  // spawn 一个不存在的可执行文件 —— 也不该把"仿真器给的 unknown"升级成一次真实重编。
+  // 生产宿主（main.js）不注入任何进程接缝，doctor 给的是本机真装的那一个。
+  coldCompileAvailable(doctor) {
+    try { return Boolean(doctor?.exePath) && fs.existsSync(doctor.exePath) } catch { return false }
+  }
+
+  // 冷进程要 projects.open() 同一个工程文件，而常驻 worker 可能正持有它（Windows 上的
+  // 项目锁/共享冲突会让冷进程直接打不开）。只有"worker 持有的正是这一次要编译的文件"时
+  // 才让它让路 —— 持有别的文件时白放一次会让下一个动作重新付 openMs。
+  async releaseProjectBeforeColdCompile(projectPath, reason) {
+    const held = this.offlineWorkerHeldPath();
+    if (!held) return { released: false, reason: 'nothing-held' };
+    if (projectPath && path.resolve(held).toLowerCase() !== path.resolve(String(projectPath)).toLowerCase()) {
+      return { released: false, reason: 'different-project', held };
+    }
+    try {
+      return await this.releaseOfflineWorkerProject(reason);
+    } catch (error) {
+      this.offlineWorkerLog(`could not release the held project before ${reason} (${error?.message || error})`);
+      return { released: false, reason: 'release-failed', error: String(error?.message || error).slice(0, 300) };
+    }
   }
 
   // 单发路径的收尾：读 result.json、解析编译族结果、判定三态状态、拼证据。
   // 常驻与单发**共用这一段**，所以两条路径的返回形状与错误语义不可能漂移。
   finalizeOfflineEvidence(context) {
-    const { action, jobDir, runId, runDir, requestPath, scriptPath, resultPath, request, startedAt, stdout, stderr, processError, trace } = context;
+    const { action, jobDir, runId, runDir, requestPath, scriptPath, resultPath, request, startedAt, stdout, stderr, processError, trace, workerInfo = null } = context;
     const parseStartedAt = trace ? trace.begin() : null;
     let payload = null;
     try { payload = JSON.parse(fs.readFileSync(resultPath, 'utf8')); } catch {}
@@ -3266,26 +3554,44 @@ class CodesysScriptEngine {
     const buildSkipped = Boolean(payload && payload.buildSkipped === true);
     let compile = null;
     if (BUILD_ACTIONS.has(action) && !buildSkipped) {
-      const stderrDiagnostics = stderr.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((text) => ({
-        severity: classifyConsoleLine(text),
-        text,
-        source: 'codesys-stderr',
-      }));
-      // CODESYS 把编译消息打在**控制台**（真机原文：`编译: Text: C0032: 无法转换类型 ...`、
-      // `编译: Text: C0: 编译完成 -- 0错误,0警告`），而那份控制台输出在常驻 worker 里走的是
-      // stdout 日志（stdio 只进文件），单发路径里才是管道。所以 stdout 里的诊断行也必须进
-      // messages，否则抽屉里"编译是否干净"永远只有计数、没有一条明细。
-      // 只收 Error/Warning 级：stdout 上还有启动横幅之类的 Info 行，全收会把明细淹掉。
-      const stdoutDiagnostics = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-        .map((text) => ({ severity: classifyConsoleLine(text), text, source: 'codesys-stdout' }))
-        .filter((item) => item.severity === 'Error' || item.severity === 'Warning');
       const payloadMessages = Array.isArray(payload?.messages) ? payload.messages : [];
-      // T225：这里以前是 `Set(severity\u0000text)` 去重 —— 它顺手把**真实的重复告警**也删了
-      // （真机：29 行警告压成 8 个唯一文本，界面只能说"已显示 8 条"）。现在按出现次数合并：
-      // 结构化的 CODESYS 消息 + 控制台两份捕获，每个键取各来源计数的最大值（见
-      // `mergeDiagnosticOccurrences`）。计数口径一个字没改：`detailWarningCount` 依旧由
-      // `buildCompileResult` 从这份明细里数出来，总数依旧以编译器总结行为准。
-      const merged = mergeDiagnosticOccurrences([payloadMessages, stderrDiagnostics, stdoutDiagnostics]);
+      // T230：编译正文现在有**两条**各自可用的通道 ——
+      //   ① 控制台的 stdout/stderr：单发路径走管道，常驻 worker 走日志文件的新增字节；
+      //   ② 结构化消息 API：Python 侧按真实签名取回的 IScriptMessage 列表（修复后才真正有内容）。
+      // 两条同时有内容时**绝不能直接相加**：同一行在 ① 里带 `编译: Text: C0:` 前缀、在 ② 里不带，
+      // 合并会让一次干净编译的 5 行正文变成 10 行（用户看到的就是"每行重复一遍"）。
+      // 所以一次编译只选**一条**：谁自带可解析的汇总行就用谁；控制台什么都没有时才退回
+      // 结构化消息的明细；两条都没有 ⇒ 空表 ⇒ 照旧判"未知"。
+      const payloadText = payloadMessages.map((item) => String(item?.text || '')).join('\n');
+      const consoleText = [stdout, stderr].filter(Boolean).join('\n');
+      const preferStructured = Boolean(parseCompileSummary(payloadText))
+        || (!parseCompileSummary(consoleText) && payloadMessages.length > 0);
+      let merged;
+      if (preferStructured) {
+        // 结构化消息自带 severity，逐条保留（重复的真实告警也一条不少）。
+        merged = mergeDiagnosticOccurrences([payloadMessages, [], []]);
+      } else {
+        const stderrDiagnostics = stderr.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((text) => ({
+          severity: classifyConsoleLine(text),
+          text,
+          source: 'codesys-stderr',
+        }));
+        // CODESYS 把编译消息打在**控制台**（真机原文：`编译: Text: C0032: 无法转换类型 ...`、
+        // `编译: Text: C0: 编译完成 -- 0错误,0警告`），而那份控制台输出在常驻 worker 里走的是
+        // stdout 日志（stdio 只进文件），单发路径里才是管道。所以 stdout 里的诊断行也必须进
+        // messages，否则抽屉里"编译是否干净"永远只有计数、没有一条明细。
+        // 只收 Error/Warning 级：stdout 上还有启动横幅之类的 Info 行，全收会把明细淹掉。
+        const stdoutDiagnostics = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+          .map((text) => ({ severity: classifyConsoleLine(text), text, source: 'codesys-stdout' }))
+          .filter((item) => item.severity === 'Error' || item.severity === 'Warning');
+        // T225：这里以前是 `Set(severity\u0000text)` 去重 —— 它顺手把**真实的重复告警**也删了
+        // （真机：29 行警告压成 8 个唯一文本，界面只能说"已显示 8 条"）。现在按出现次数合并：
+        // 控制台两份捕获，每个键取各来源计数的最大值（见 `mergeDiagnosticOccurrences`）。
+        // 计数口径一个字没改：`detailWarningCount` 依旧由 `buildCompileResult` 从这份明细里
+        // 数出来，总数依旧以编译器总结行为准。
+        merged = mergeDiagnosticOccurrences([[], stderrDiagnostics, stdoutDiagnostics]);
+      }
+      const detailSource = preferStructured ? 'structured-messages' : 'console';
       compile = buildCompileResult({ action, durationMs: Date.now() - startedAt, projectPath: request?.projectPath, stdout, stderr, messages: merged, processError });
       // "无法判定"/"汇总行与明细矛盾"这两种情况必须让界面也看得见，否则单看计数仍然
       // 会骗人。走既有 messages 通道（Info 级），不新造字段协议、不伪造错误级。
@@ -3293,6 +3599,17 @@ class CodesysScriptEngine {
       if (note) merged.push({ severity: 'Info', source: 'taskhive-compile-guard', text: note });
       if (payload) {
         payload.messages = merged;
+        // T230：这一次编译的正文**从哪条通道来的**必须写进结果。现场排查"无法判定"时缺的
+        // 就是这几个数字：常驻路径上 console 两列都是 0，说明重定向日志根本没接到 CODESYS
+        // 的原生输出（正是 0 字节日志那一类故障）；单发路径上则应该是几百字节。
+        payload.consoleCapture = {
+          source: workerInfo ? 'persistent-log' : 'cold-pipe',
+          persistentWorker: Boolean(workerInfo),
+          detailSource,
+          stdoutChars: String(stdout || '').length,
+          stderrChars: String(stderr || '').length,
+          messageApi: payload.messageApi || {},
+        };
         // 计数口径（界面按它呈现）：汇总行的数字与正文条目数**分开**过桥，界面才能在两者不一致时
         // 两个都显示（`28（已显示 7 条）`）。此前桥上一个数都没有，界面只能自己去数 messages，
         // 于是"编译器汇总 28 条警告"被显示成"警告 7"。字段清单只在 applyCompileResultToPayload 一处。
@@ -3323,7 +3640,17 @@ class CodesysScriptEngine {
       : 'failed';
     const evidence = { ok: actionOk, status, warnings, action, runId, durationMs: Date.now() - startedAt, payload, compile, buildSkipped, processError: processError || {}, stdout, stderr, policy: this.policy(), artifacts: { jobDir, runDir, requestPath, scriptPath, resultPath }, completedAt: new Date().toISOString() };
     if (!evidence.ok) {
+      // 真因通常在脚本侧（result.json 的 error 字段，例如"工程当前正被 IDE 使用"），
+      // 必须把它并进 message —— 否则会被"离线编译结果无法判定"这类次级信息盖掉，
+      // 调用方只看到一句与真因无关的话。
+      const scriptErrorRaw = typeof payload?.error === 'string' ? payload.error : '';
+      const scriptErrorLines = scriptErrorRaw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      const scriptError = scriptErrorLines.length ? oneLineFailureText(scriptErrorLines[scriptErrorLines.length - 1]) : '';
       const error = Object.assign(new Error(processError?.message || `ScriptEngine 离线动作失败：${action}`), { code: 'CODESYS_SCRIPTENGINE_OFFLINE_ACTION_FAILED', details: evidence });
+      if (scriptError) {
+        error.scriptError = scriptError;
+        error.message = `${error.message}；脚本侧错误：${scriptError}`;
+      }
       // 失败也要回传：结构化结果同时挂在 error.compile（工具返回给会话）和既有的工作台
       // 证据日志里，摘要进 message —— 否则调用方只拿到一句 "Command failed"。
       if (compile) {

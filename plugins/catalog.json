@@ -69,26 +69,6 @@
       },
       "description": "TaskHive 集成工具与 Harness surface 注册"
     },
-    "taskhive-codex-model": {
-      "id": "taskhive-codex-model",
-      "name": "taskhive-codex-model",
-      "version": "0.1.0",
-      "source": "bundled:taskhive-codex-model@0.1.0",
-      "protected": true,
-      "state": "enabled",
-      "installedAt": "2026-08-23T00:00:00.000Z",
-      "capabilities": [
-        "model.provider",
-        "model.catalog"
-      ],
-      "ui": {
-        "kind": "settings-only",
-        "visible": false,
-        "defaultPlacement": "hidden",
-        "allowedPlacements": []
-      },
-      "description": "Harness Codex 模型提供方"
-    },
     "dsh-genui": {
       "id": "dsh-genui",
       "name": "DSH GenUI",
@@ -110,33 +90,6 @@
         "allowedPlacements": []
       },
       "description": "Harness Agent 结构化输出、卡片和 UI 渲染后台插件"
-    },
-    "web-ai": {
-      "id": "web-ai",
-      "name": "浏览器",
-      "version": "1.0.0",
-      "source": "bundled:taskhive-web-ai@1.0.0",
-      "runtimeMount": false,
-      "state": "enabled",
-      "installed": true,
-      "capabilities": [
-        "hybrid",
-        "web-ai.chat"
-      ],
-      "ui": {
-        "kind": "surface",
-        "surface": "web-ai",
-        "visible": true,
-        "defaultPlacement": "left",
-        "allowedPlacements": [
-          "left",
-          "right",
-          "hidden"
-        ]
-      },
-      "description": "中央工作区内的多网页 AI 浏览器",
-      "placement": "right",
-      "placementUpdatedAt": "2026-10-02T12:47:36.975Z"
     },
     "knowledge-base": {
       "id": "knowledge-base",
@@ -165,7 +118,7 @@
       },
       "description": "卡片式知识库、审核沉淀和多客户端同步",
       "placement": "left",
-      "placementUpdatedAt": "2026-10-02T15:29:41.061Z"
+      "placementUpdatedAt": "2026-10-03T11:32:01.109Z"
     },
     "plugin-manager": {
       "id": "plugin-manager",
@@ -193,23 +146,6 @@
       "description": "插件与知识库仓库生命周期管理",
       "placement": "left",
       "placementUpdatedAt": "2026-10-02T15:24:22.943Z"
-    },
-    "distill": {
-      "id": "distill",
-      "name": "@loserfox/distill",
-      "version": "0.1.0",
-      "source": "bundled:repositories/distill",
-      "manifestHash": "e9a11fe5735c04bdfc3ea48d9b01ca579f485adcd7cf3a9805020fd2c8a57877",
-      "state": "enabled",
-      "installedAt": "2026-08-25T06:10:37.272Z",
-      "order": 14,
-      "capabilities": [],
-      "ui": {
-        "kind": "tool/service-only",
-        "visible": false,
-        "allowedPlacements": []
-      },
-      "description": "Automatic conversation reflection and skill distillation for the DeepSeek Harness"
     }
   }
 }

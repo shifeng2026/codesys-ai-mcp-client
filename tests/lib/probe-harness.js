@@ -159,7 +159,6 @@ function createProbeContext (options = {}) {
     execFile: () => {},
     fs,
     hideWebAiView: () => {},
-    modelCatalog: {},
     monitorVisibleConsoleWindows: async () => [],
     openSurfaceForProbe: options.openSurfaceForProbe || (async (kind, selector, _timeoutMs, _requestOpen) => {
       surfaceCalls.push({ kind, selector })

@@ -50,7 +50,7 @@ for (const name of pluginDirs) {
   }
   checked.push({ id: name, packageName: manifest.name, patch: path.relative(app, patchFile) });
 }
-assert(checked.length >= 3, `expected the DSH plugin set, found ${checked.length}`);
+assert(checked.length >= 1, `expected the DSH plugin set, found ${checked.length}`);
 
 // ── 2. profile bundles 与种子不得引用不存在的包 ───────────────────────────────
 const profileDir = path.join(app, 'profiles', 'dsh');

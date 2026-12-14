@@ -48,7 +48,6 @@ const EXPECTED_FRAGMENTS = [
   '70-layout-and-navigation-bridges.js',
   '75-knowledge-view.js',
   '78-codesys-ai-chat.js',
-  '79-native-model-merge.js',
   '80-codesys-task-and-apply.js',
 ];
 assert.deepStrictEqual(

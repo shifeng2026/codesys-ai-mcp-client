@@ -9,18 +9,18 @@ const { repairPortableLinks } = require('./portable-links');
 // copy or rename without relying on the previous absolute junction targets.
 repairPortableLinks(path.resolve(__dirname, '..'));
 
-const { app, BrowserWindow, WebContentsView, ipcMain, dialog, shell, clipboard, webContents, screen } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, dialog, shell, clipboard, webContents, screen, nativeTheme } = require('electron');
 const { HarnessCore } = require('../harness/core');
 const { PluginManager } = require('../plugins/manager');
 const { CodesysWindowMonitor } = require('./windows-monitor');
 const { RepositoryManager } = require('../repositories/manager');
-const { statusAsync: claudeCodeStatusAsync } = require('./claude-code');
 const { HarnessRuntime } = require('./harness-runtime');
 const { CodesysScriptEngine } = require('../plugins/installed/codesys-monitor/scriptengine.cjs');
 const { CodesysInputController } = require('./codesys-input');
 const { CodesysNativeHost } = require('./codesys-native-host');
 const { WebAiBridge } = require('./web-ai-bridge');
 const { DirectoryStore } = require('./directory-store');
+const { inspectProgramRepository } = require('./git-repository');
 const { readJson, writeJson } = require('./atomic-json');
 // T166：知识库导入/替换前的备份复用 plugins/ 与 repositories/ 共用的保留策略。
 const { pruneBackups } = require('../plugins/catalog-shared');
@@ -57,6 +57,54 @@ const APP_VERSION = (() => {
 })();
 const programRoot = app.isPackaged ? path.resolve(root, '..', '..') : root;
 let runtimeRoot = root;
+
+// The DSH theme document is the source of truth for the in-app palette. The
+// Electron window frame must follow the same preference, otherwise a light app
+// gets a dark Windows title bar (or vice versa). The preference also lives in
+// the profile patch while the DSH client is starting, so read it before the
+// window exists and receive live changes from preload afterwards.
+const DSH_THEME_PREFERENCES = new Set(['light', 'dark', 'system']);
+const DSH_THEME_PATCH = ['profiles', 'dsh', 'profiles', 'web', 'cordis.patch.yml'];
+
+function readDshThemePreference() {
+  const candidates = [
+    path.join(runtimeRoot, ...DSH_THEME_PATCH),
+    path.join(root, ...DSH_THEME_PATCH),
+  ];
+  for (const file of candidates) {
+    let text = '';
+    try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
+    const block = text.match(/- id:\s*ui-theme[\s\S]*?(?=\n- id:|\n*$)/);
+    const preference = String((block?.[0] || '').match(/^\s+preference:\s*(light|dark|system)\s*$/m)?.[1] || '').trim();
+    if (DSH_THEME_PREFERENCES.has(preference)) return preference;
+  }
+  return 'system';
+}
+
+function themeBackgroundColor() {
+  return nativeTheme.shouldUseDarkColors ? '#151517' : '#f4f2ed';
+}
+
+function currentThemePayload() {
+  return { preference: String(nativeTheme.themeSource || 'system'), dark: nativeTheme.shouldUseDarkColors };
+}
+
+function sendThemeTo(contents) {
+  if (!contents || contents.isDestroyed()) return;
+  try { contents.send('app:theme', currentThemePayload()); } catch { /* window may be tearing down */ }
+}
+
+function broadcastTheme() {
+  sendThemeTo(mainWindow?.webContents);
+  sendThemeTo(pluginSurfaceView?.webContents);
+}
+
+function applyDshThemePreference(preference) {
+  const normalized = DSH_THEME_PREFERENCES.has(String(preference || '')) ? String(preference) : 'system';
+  nativeTheme.themeSource = normalized;
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(themeBackgroundColor());
+  broadcastTheme();
+}
 const isolatedSmokeRuntime = process.argv.includes('--smoke-isolated')
   ? String(process.env.TASKHIVE_RUNTIME_ROOT || '').trim()
   : '';
@@ -74,40 +122,9 @@ try {
   dialog.showErrorBox('TaskHive 启动失败', `无法准备可写的用户目录：\n${error.message}`);
   app.exit(1);
 }
-const modelCatalogPath = path.join(root, 'profiles', 'model-catalog.json');
 const browserPreferencesPath = path.join(root, 'profiles', 'browser-preferences.json');
 
-// The catalog used to be written with a bare `writeFileSync` from seven separate
-// call sites, which meant an interrupted save could truncate it and the next
-// save would persist whatever was in memory. One helper, one atomic writer.
-function saveModelCatalog() {
-  writeJson(modelCatalogPath, modelCatalog);
-  return modelCatalog;
-}
-const modelCatalog = {
-  version: 2,
-  directory: path.join(root, 'models'),
-  defaultRoute: { providerId: 'codex-cli', modelId: 'gpt-5.5' },
-  browserRoute: { providerId: 'web-ai', modelId: 'deepseek-web' },
-  visibility: {},
-  providers: [
-    { id: 'codex-cli', name: 'Codex CLI', kind: 'codex-cli', state: 'ready', authentication: 'codex-login', custom: false, models: ['gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5'] },
-    // `deepseek-api` is deliberately absent. It shipped pointing at the public
-    // api.deepseek.com while this install already talks to DeepSeek through its
-    // own gateway route in the Harness settings document, so the picker showed
-    // two near-identically named DeepSeek cards and users could not tell them
-    // apart. See RETIRED_CATALOG_PROVIDER_IDS below for how an already-persisted
-    // copy is dropped.
-    // Anthropic's Messages API is not OpenAI-compatible, so it needs its own
-    // adapter. `protocol: 'anthropic'` is what selects it; any user-added
-    // endpoint can set the same field to get the Anthropic wire format.
-    { id: 'anthropic-api', name: 'Anthropic API', kind: 'api', state: 'unconfigured', authentication: 'api-key', custom: false, protocol: 'anthropic', endpoint: 'https://api.anthropic.com', apiKeyEnv: 'ANTHROPIC_API_KEY', models: ['claude-sonnet-4-5', 'claude-opus-4-1', 'claude-haiku-4-5'] },
-    { id: 'ollama-local', name: 'Ollama 本地', kind: 'local', state: 'unconfigured', authentication: 'local-runtime', custom: false, models: ['qwen2.5-coder', 'deepseek-coder-v2'] },
-    { id: 'claude-code', name: 'Claude Code', kind: 'cli', state: 'unconfigured', authentication: 'claude-login', custom: false, models: ['fable', 'opus', 'sonnet', 'haiku'] },
-    { id: 'web-ai', name: '网页 AI', kind: 'web', state: 'unconfigured', authentication: 'user-managed-browser-session', custom: false, models: ['deepseek-web', 'kimi-web', 'doubao-web', 'yuanbao-web', 'qwen-web', 'chatgpt-web', 'claude-web', 'gemini-web'] },
-    { id: 'video-local', name: '本地视频模型', kind: 'video', state: 'unconfigured', models: ['video-generation-local'] },
-  ],
-};
+
 // `ensureLayout()` runs at module load, which is before the process-level error
 // handlers are registered. A throw there killed the process with no window, no
 // dialog and no log — for example when the install directory is read-only.
@@ -120,80 +137,13 @@ function reportBootstrapProblem(detail) {
 
 const ensureLayout = () => {
   try {
-    for (const relative of ['app', 'harness', 'plugins/installed', 'plugins/staging', 'plugins/backups', 'knowledge/repositories', 'knowledge/staging', 'knowledge/backups', 'knowledge/index', 'knowledge/reviews', 'models', 'video-models', 'workspaces', 'workspaces/harness-default', 'profiles', 'profiles/dsh', 'profiles/dsh/profiles/web', 'cache', 'logs']) fs.mkdirSync(path.join(root, relative), { recursive: true });
+    for (const relative of ['app', 'harness', 'plugins/installed', 'plugins/staging', 'plugins/backups', 'knowledge/repositories', 'knowledge/staging', 'knowledge/backups', 'knowledge/index', 'knowledge/reviews', 'models', 'workspaces', 'workspaces/harness-default', 'profiles', 'profiles/dsh', 'profiles/dsh/profiles/web', 'cache', 'logs']) fs.mkdirSync(path.join(root, relative), { recursive: true });
   } catch (error) {
     // Keep going with whatever exists: the app is still usable if the runtime
     // directories are already present and only later writes fail.
     reportBootstrapProblem(`layout unavailable: ${error.message}`);
   }
-  // Provider ids that were shipped once and are withdrawn. A persisted catalog
-  // is merged below, so dropping the seed entry alone would not be enough: an
-  // install that already wrote `deepseek-api` to
-  // `profiles/model-catalog.json` would keep showing it forever. Any stored copy
-  // is filtered out on load, which also removes it from the next write.
-  // 用户的删除要求（2026-10）：ModLens 插件整体删除，所以 `modlens-vision` 也要从
-  // 已持久化的目录里摘掉 —— 否则 profiles/model-catalog.json 里那一行会永远留在模型
-  // 选择器的「视觉」分组里，指着一个不再存在的插件。加在这里而不是只删种子项，正是因为
-  // 合并逻辑在下面会把存盘目录覆盖进来。
-  const RETIRED_CATALOG_PROVIDER_IDS = new Set(['deepseek-api', 'modlens-vision'])
-  // A missing catalog is a first run; a damaged one is quarantined and recovered
-  // from the last good generation, and either way the problem is reported. The
-  // old code treated both cases as "first run" and then immediately re-saved,
-  // which is how a corrupt file silently turned into a wiped catalog.
-  const savedCatalog = readJson(modelCatalogPath, null, {
-    label: '模型目录 profiles/model-catalog.json',
-    onProblem: (message) => reportBootstrapProblem(message),
-  });
-  if (savedCatalog?.defaultRoute && Array.isArray(savedCatalog.providers)) {
-    Object.assign(modelCatalog, { ...savedCatalog, providers: savedCatalog.providers.filter((provider) => !RETIRED_CATALOG_PROVIDER_IDS.has(provider?.id)) });
-  }
-  for (const provider of [
-    { id: 'claude-code', name: 'Claude Code', kind: 'cli', state: 'unconfigured', models: ['fable', 'opus', 'sonnet', 'haiku'] },
-    { id: 'anthropic-api', name: 'Anthropic API', kind: 'api', state: 'unconfigured', authentication: 'api-key', protocol: 'anthropic', endpoint: 'https://api.anthropic.com', apiKeyEnv: 'ANTHROPIC_API_KEY', models: ['claude-sonnet-4-5', 'claude-opus-4-1', 'claude-haiku-4-5'] },
-    { id: 'web-ai', name: '网页 AI', kind: 'web', state: 'unconfigured', models: ['deepseek-web', 'kimi-web', 'doubao-web', 'yuanbao-web', 'qwen-web', 'chatgpt-web', 'claude-web', 'gemini-web'] },
-    { id: 'video-local', name: '本地视频模型', kind: 'video', state: 'unconfigured', models: ['video-generation-local'] },
-  ]) if (!modelCatalog.providers.some((item) => item.id === provider.id)) modelCatalog.providers.push(provider);
-  const claude = modelCatalog.providers.find((item) => item.id === 'claude-code');
-  // Re-asserted every boot so a catalog edited by hand cannot drop a family the
-  // CLI offers. Aliases, not pinned ids: `claude --model <alias>` resolves to the
-  // current model of that family.
-  if (claude) claude.models = ['fable', 'opus', 'sonnet', 'haiku'];
-  const webAi = modelCatalog.providers.find((item) => item.id === 'web-ai');
-  if (webAi) webAi.models = ['deepseek-web', 'kimi-web', 'doubao-web', 'yuanbao-web', 'qwen-web', 'chatgpt-web', 'claude-web', 'gemini-web'];
-  const codex = modelCatalog.providers.find((item) => item.id === 'codex-cli');
-  // Re-asserted every boot so a hand-edited catalog keeps exactly the routes the
-  // Codex CLI's own picker offers (GPT-6 family, older 5.6 family, legacy 5.5).
-  if (codex) { codex.state = 'ready'; codex.models = ['gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5']; }
-  // Keep the built-in HTTP providers self-describing. Without this the settings
-  // UI shows an empty address and readiness depends on a hardcoded fallback
-  // instead of the stored configuration.
-  for (const [id, defaults] of Object.entries({
-    'deepseek-api': { protocol: 'openai', endpoint: 'https://api.deepseek.com', apiKeyEnv: 'DEEPSEEK_API_KEY' },
-    'anthropic-api': { protocol: 'anthropic', endpoint: 'https://api.anthropic.com', apiKeyEnv: 'ANTHROPIC_API_KEY' },
-  })) {
-    const provider = modelCatalog.providers.find((item) => item.id === id);
-    if (!provider) continue;
-    for (const [key, value] of Object.entries(defaults)) if (!provider[key]) provider[key] = value;
-  }
-  modelCatalog.version = 2;
-  modelCatalog.visibility = modelCatalog.visibility && typeof modelCatalog.visibility === 'object' ? modelCatalog.visibility : {};
-  modelCatalog.browserRoute = modelCatalog.browserRoute || { providerId: 'web-ai', modelId: 'deepseek-web' };
-  for (const provider of modelCatalog.providers) {
-    provider.custom = provider.custom === true;
-    provider.authentication ||= provider.kind === 'web' ? 'user-managed-browser-session' : provider.kind === 'local' ? 'local-runtime' : provider.kind === 'api' ? 'api-key' : 'local-cli';
-    for (const modelId of provider.models || []) {
-      const key = `${provider.id}::${modelId}`;
-      if (modelCatalog.visibility[key] === undefined) modelCatalog.visibility[key] = !['vision', 'video'].includes(provider.kind);
-    }
-  }
-  if (modelCatalog.defaultRoute.providerId === 'codex-cli' && !codex?.models.includes(modelCatalog.defaultRoute.modelId)) modelCatalog.defaultRoute = { providerId: 'codex-cli', modelId: 'gpt-5.5' };
-  try {
-    saveModelCatalog();
-  } catch (error) {
-    // The in-memory catalog is authoritative for this session, so a read-only
-    // install can still run; the write is only persistence.
-    reportBootstrapProblem(`model-catalog not persisted: ${error.message}`);
-  }
+
 };
 
 // A copied/renamed packaged client can inherit DSH storage from the previous
@@ -450,8 +400,8 @@ let codesysPreferredWindowId = '';
 // 所以渲染层声明不出一个能用的凭据来。值形状：`{ windowId, source, automatic:false, at }`。
 let codesysExplicitWindowSelection = null;
 // Online (PLC) authorization for the workbench. It is the single authority for
-// login/logout/download; `online-change`, variable writes, start/stop/reset,
-// debugging, breakpoints, stepping and Force are not grantable at all.
+// the online actions; each capability is armed explicitly by the operator.
+// debug/breakpoint/step have no ScriptEngine API in this version.
 const codesysOnlineAuthorization = createOnlineAuthorizationStore({
   auditPath: path.join(root, 'logs', 'codesys-online.jsonl'),
 });
@@ -546,9 +496,8 @@ function reportUntrustedIpc(channel, event, reason, extra) {
 
 // Every privileged channel is registered through this wrapper, so the sender is
 // verified once in one place instead of being repeated (or forgotten) per
-// handler. `terminal:*`, `models:set-credential`, `plugins:install`,
-// `repositories:install` and `settings:directory-save` used to run with no
-// sender check at all.
+// handler. `terminal:*`, `plugins:install`, `repositories:install` and
+// `settings:directory-save` used to run with no sender check at all.
 //
 // `ipcMain.handle`/`ipcMain.on` are captured here as bound references so the
 // registration sites can be rewritten mechanically without these wrappers
@@ -893,8 +842,6 @@ let suspendedSettingsSurface = null;
 let shutdownPromise = null;
 let directoryManifestWatcher = null;
 const terminalTasks = new Map();
-let modelHealthCache = null;
-let modelHealthPromise = null;
 const codesysExternalProgramLifecycle = Object.freeze({
   lifecycleOwner: 'user',
   persistsAcrossSurfaceSwitch: true,
@@ -908,7 +855,7 @@ const codesysExternalProgramLifecycle = Object.freeze({
   closePolicy: 'taskhive-closes-launched-instances-unless-unsaved',
 });
 
-const smokeLaunch = () => process.argv.some((arg) => ['--smoke', '--smoke-isolated', '--smoke-ui', '--smoke-splash', '--smoke-browser', '--smoke-web-login', '--smoke-web-ai-chat', '--smoke-model', '--smoke-terminal', '--smoke-codesys-native-host', '--smoke-cancel-generation', '--probe-runtime-integrations', '--probe-settings-plugin-windows', '--probe-dsh-tool-call', '--probe-dsh-codesys-scriptengine', '--probe-codesys-preopen-setting', '--probe-codesys-preopen-setting-on'].includes(arg));
+const smokeLaunch = () => process.argv.some((arg) => ['--smoke', '--smoke-isolated', '--smoke-ui', '--smoke-splash', '--smoke-browser', '--smoke-web-login', '--smoke-web-ai-chat', '--smoke-terminal', '--smoke-codesys-native-host', '--smoke-cancel-generation', '--probe-runtime-integrations', '--probe-settings-plugin-windows', '--probe-dsh-tool-call', '--probe-dsh-codesys-scriptengine', '--probe-codesys-preopen-setting', '--probe-codesys-preopen-setting-on'].includes(arg));
 
 // T159：smoke 期间**只检查本次启动新写入的** harness 日志片段。
 // 背景（T156）：插件包名不一致时 DSH 只写一行 `… : failed to import`，客户端插件于是
@@ -1055,45 +1002,8 @@ function pluginEnabled(id) {
   return Boolean(item && item.state === 'enabled' && (item.installed === true || fs.existsSync(path.join(root, 'plugins', 'installed', id))));
 }
 
-// ---------------------------------------------------------------------------
-// API credentials for catalog providers.
-//
-// The adapter (`taskhive-codex-model/dsh/index.js`) talks plain
-// OpenAI-compatible `${endpoint}/chat/completions` for every catalog provider
-// whose kind is `api`, and reads its credential from `process.env[apiKeyEnv]`.
-// So supporting "add your own API endpoint" reduces to two things this process
-// must own: persist `endpoint` + `apiKeyEnv` on the provider, and inject the key
-// into the Harness child's environment. Neither the adapter nor DSH needs a
-// change, and the key never travels to the renderer.
-// ---------------------------------------------------------------------------
-const apiCredentialPath = path.join(root, 'profiles', 'api-credentials.json');
-// Batched Harness refresh after a model-catalog change; see scheduleModelCatalogRefresh.
-let modelCatalogRefreshTimer = null;
-let modelCatalogRefreshState = { at: null, state: 'idle' };
-
-function readApiCredentials() {
-  // Credentials are read through the recovering reader as well: a truncated file
-  // used to be treated as "no credentials at all", which silently downgraded
-  // every API provider to unconfigured instead of surfacing the damage.
-  const parsed = readJson(apiCredentialPath, {}, {
-    label: 'API 凭据 profiles/api-credentials.json',
-    onProblem: (message) => reportBootstrapProblem(message),
-  });
-  return parsed && typeof parsed === 'object' ? parsed : {};
-}
-
-function writeApiCredentials(value) {
-  try {
-    writeJson(apiCredentialPath, value);
-    return true;
-  } catch (error) {
-    reportBootstrapProblem(`api-credentials not persisted: ${error.message}`);
-    return false;
-  }
-}
-
 // T151：PLC 在线"传输型确认"必须由**主进程**登记 —— 不能采信渲染层自报的 loginMode。
-// 只有真正成功执行过 online-change / download 的动作会写这里；start/stop/reset/写变量/Force
+// 只有真正成功执行过 download 的动作会写这里；start/stop/reset/写变量/Force
 // 只在同工程、12 小时内存在该确认时才放行，调用方无法再用一个字符串绕过。
 const codesysTransferPath = path.join(root, 'profiles', 'codesys-transfer.json');
 const CODESYS_TRANSFER_WINDOW_MS = 12 * 60 * 60 * 1000;
@@ -1106,8 +1016,65 @@ function recordCodesysTransfer(projectPath) {
   const value = String(projectPath || '').trim();
   if (!value) return;
   const current = readCodesysTransfer();
-  current[path.resolve(value)] = { at: new Date().toISOString(), atMs: Date.now() };
-  try { writeJson(codesysTransferPath, current); } catch { /* 写失败只会导致下次拒绝，属安全方向 */ }
+  const entry = { at: new Date().toISOString(), atMs: Date.now() };
+  // A1（用户裁决）：删掉“必须先下载才能控制”的闸门之后，设备程序版本的一致性
+  // 只剩“上一次成功下载时的工程 sha”这一个可比较的事实。记下来，界面据此提示
+  // “工程已改动/版本未确认”，但不拦操作 —— 原生 CODESYS 的登录比对在
+  // ScriptEngine 里没有对应 API（login(Keep) 不比对），这是能做到的最接近提示。
+  try { entry.sha256 = codesysFileSha256(value); } catch { entry.sha256 = ''; }
+  current[path.resolve(value)] = entry;
+  try { writeJson(codesysTransferPath, current); } catch { /* 写失败只会导致下次提示未确认，属安全方向 */ }
+}
+
+// A1：只读的“程序版本是否被确认”状态。confirmed = 当前工程 sha 与最近一次成功
+// 下载时记录的 sha 相同；pending 只用于提示，不阻止任何在线操作。
+function codesysTransferStatus(projectPath) {
+  const value = String(projectPath || '').trim();
+  const base = {
+    available: false,
+    confirmed: false,
+    pending: false,
+    transferredAt: '',
+    transferredAgeSeconds: -1,
+    transferredSha256: '',
+    currentSha256: '',
+    message: '',
+  };
+  if (!value) return base;
+  let currentSha256 = '';
+  try { currentSha256 = codesysFileSha256(value); } catch { currentSha256 = ''; }
+  const entry = readCodesysTransfer()[path.resolve(value)];
+  const atMs = Number(entry && entry.atMs);
+  const transferredSha256 = String(entry?.sha256 || '');
+  const hasTransfer = Number.isFinite(atMs) && atMs > 0;
+  // 旧记录（A1 之前下载的）没有 sha256。对这类记录用文件 mtime 做一次温和迁移：
+  // 工程文件在下载之后没被改过（mtime 不晚于下载时刻）⇒ 仍视为“已确认”。
+  let legacyMtimeConfirmed = false;
+  if (hasTransfer && !transferredSha256) {
+    try {
+      const mtimeMs = Number(fs.statSync(value).mtimeMs) || 0;
+      legacyMtimeConfirmed = mtimeMs > 0 && mtimeMs <= atMs + 2000;
+    } catch { legacyMtimeConfirmed = false; }
+  }
+  const confirmed = Boolean(hasTransfer && ((transferredSha256 && currentSha256 && transferredSha256 === currentSha256) || legacyMtimeConfirmed));
+  return {
+    ...base,
+    available: true,
+    confirmed,
+    pending: !confirmed,
+    transferredAt: hasTransfer ? new Date(atMs).toISOString() : '',
+    transferredAgeSeconds: hasTransfer ? Math.max(0, Math.round((Date.now() - atMs) / 1000)) : -1,
+    transferredSha256,
+    currentSha256,
+    // sha256(当前) / mtime-legacy(旧记录) / none；界面只关心 message，这里保留是给
+    // 排障与将来的契约测试用。
+    comparison: transferredSha256 ? 'sha256' : (legacyMtimeConfirmed ? 'mtime-legacy' : 'none'),
+    message: confirmed
+      ? ''
+      : (hasTransfer
+        ? '工程自上次下载后已改动；设备上运行的程序版本未确认。需要保证一致性，请先「下载」。'
+        : '本机记录里没有这个工程的下载记录；设备上运行的程序版本未确认。需要保证一致性，请先「下载」。'),
+  };
 }
 
 function codesysTransferConfirmed(projectPath) {
@@ -1151,6 +1118,52 @@ function pruneScriptEngineJobs(keep = 20, maxAgeMs = 14 * 24 * 60 * 60 * 1000) {
   } catch { return { total: 0, removed: 0 }; }
 }
 
+function resolveDshConfiguredModelRoute(input = {}) {
+  const patch = readDshProfileFile(path.join('profiles', 'web', 'cordis.patch.yml'));
+  if (!patch) return null;
+  const lines = patch.split(/\r?\n/);
+  const provider = String(input.provider || 'deepseek').trim();
+  const start = lines.findIndex((line) => /^\s{4}providers:\s*$/.test(line));
+  if (start < 0) return null;
+  let current = '';
+  const block = [];
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (!line.trim()) continue;
+    const indent = (line.match(/^\s*/) || [''])[0].length;
+    if (indent <= 4) break;
+    if (indent === 6 && /^[A-Za-z0-9_.-]+:\s*$/.test(line.trim())) {
+      if (current === provider) break;
+      current = line.trim().slice(0, -1);
+      continue;
+    }
+    if (current === provider) block.push(line);
+  }
+  if (current !== provider || !block.length) return null;
+  const text = block.join('\n');
+  const baseURL = String((text.match(/^\s*baseURL:\s*['"]?(\S+?)['"]?\s*$/m) || [])[1] || '').replace(/\/$/, '');
+  const apiKeyEnv = String((text.match(/^\s*apiKeyEnv:\s*['"]?([A-Za-z0-9_]+)['"]?\s*$/m) || [])[1] || '');
+  const modelIds = [...text.matchAll(/^\s*-\s*id:\s*['"]?([^'"\s#]+)['"]?\s*$/gm)].map((match) => match[1]);
+  const requested = String(input.model || input.modelId || '').trim();
+  const model = requested.includes('/') ? requested.split('/').slice(1).join('/') : requested || modelIds[0] || '';
+  const credentials = readDshProfileFile('.credentials.yaml');
+  const credential = apiKeyEnv
+    ? String((credentials.match(new RegExp(`^\\s{2}${apiKeyEnv}:\\s*['"]?([^'"\\s]+)['"]?\\s*$`, 'm')) || [])[1] || '')
+    : '';
+  const apiKey = credential || (apiKeyEnv ? String(process.env[apiKeyEnv] || '') : '');
+  if (!baseURL || !model || !apiKey) return null;
+  return {
+    providerId: provider,
+    provider,
+    model,
+    modelId: `${provider}/${model}`,
+    baseURL,
+    apiKey,
+    label: String(input.modelLabel || model),
+    kind: provider,
+  };
+}
+
 function resolveDeepseekRoute() {
   const settings = readDshProfileFile('settings.yaml') || readDshProfileFile('settings.yaml.imported');
   const baseURL = String((settings.match(/baseURL:\s*['"]?(\S+?)['"]?\s*$/m) || [])[1] || '').replace(/\/$/, '');
@@ -1161,102 +1174,17 @@ function resolveDeepseekRoute() {
   return { baseURL: baseURL || 'https://api.deepseek.com/v1', model: model || 'deepseek-chat', apiKey };
 }
 
-// Stable env var name for a provider: explicit `apiKeyEnv` wins, otherwise
-// derive one (deepseek-api -> DEEPSEEK_API_KEY, my-gw -> MY_GW_API_KEY).
-function apiKeyEnvName(provider) {
-  const explicit = String(provider?.apiKeyEnv || '').trim();
-  if (explicit) return explicit;
-  const id = String(provider?.id || '').trim();
-  if (id === 'deepseek-api') return 'DEEPSEEK_API_KEY';
-  return id ? `${id.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY` : '';
-}
-
-// Endpoint the adapter will actually use, mirroring its own fallbacks so the
-// readiness state reported to the UI matches what a request would do.
-function effectiveProviderEndpoint(provider) {
-  const explicit = String(provider?.endpoint || '').trim();
-  if (explicit) return explicit;
-  if (provider?.id === 'ollama-local') return String(process.env.TASKHIVE_OLLAMA_ENDPOINT || 'http://127.0.0.1:11434');
-  if (provider?.id === 'deepseek-api') return 'https://api.deepseek.com';
-  return '';
-}
-
-// Readiness for the config-driven providers. Everything else keeps the state
-// its own subsystem (Codex CLI / Claude CLI / browser bridge) computed.
-function resolveConfiguredState(provider) {
-  if (!provider || !['api', 'local'].includes(provider.kind)) return provider?.state;
-  const creds = readApiCredentials();
-  const storedKey = String(creds[provider.id]?.apiKey || '').trim();
-  const keyName = apiKeyEnvName(provider);
-  const envKey = keyName ? String(process.env[keyName] || '').trim() : '';
-  const endpoint = effectiveProviderEndpoint(provider);
-  if (provider.kind === 'local') return endpoint ? 'ready' : 'unconfigured';
-  // `api` needs both a reachable base URL and a credential.
-  return endpoint && (storedKey || envKey) ? 'ready' : 'unconfigured';
-}
-
-// `protocol` decides which wire format the adapter uses. Only the two the
-// plugin implements are accepted; anything else falls back to OpenAI-compatible
-// so a typo cannot create a provider that silently never works.
-function normalizeProtocol(value) {
-  return String(value || '').trim().toLowerCase() === 'anthropic' ? 'anthropic' : 'openai';
-}
-
-// The Harness child inherits these; this is the only channel the adapter reads.
-function apiCredentialEnvironment() {
-  const creds = readApiCredentials();
-  const env = {};
-  for (const provider of modelCatalog.providers || []) {
-    const name = apiKeyEnvName(provider);
-    const key = String(creds[provider.id]?.apiKey || '').trim();
-    if (name && key) env[name] = key;
-  }
-  return env;
-}
-
-function maskApiKey(value) {
-  const text = String(value || '');
-  if (!text) return '';
-  if (text.length <= 8) return '••••';
-  return `${text.slice(0, 4)}••••${text.slice(-4)}`;
-}
-
-// Never hand the raw key to the renderer: only whether one exists and its mask.
-function decorateProviderCredentials(catalog) {
-  const creds = readApiCredentials();
-  for (const provider of catalog.providers || []) {
-    const key = String(creds[provider.id]?.apiKey || '');
-    provider.apiKeyEnv = apiKeyEnvName(provider);
-    provider.hasApiKey = Boolean(key) || Boolean(provider.apiKeyEnv && process.env[provider.apiKeyEnv]);
-    provider.apiKeyMasked = maskApiKey(key);
-    provider.endpoint = provider.endpoint || (provider.id === 'deepseek-api' ? 'https://api.deepseek.com' : provider.endpoint || '');
-  }
-  return catalog;
-}
-
 // Reload the workbench page against the CURRENT Harness URL.
 //
 // Only reached after a Harness restart (new port) or a plugin change, where the
-// client has to be re-bootstrapped from scratch. Model-catalog edits no longer
-// come through here: the Harness plugin watches `profiles/model-catalog.json`
-// and republishes `llm/adapters-updated`, so a loaded client refetches the
-// catalog in place (see scheduleModelCatalogRefresh).
+// client has to be re-bootstrapped from scratch.
 function reloadWorkbench(reason) {
   try {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
     const url = harnessWorkbenchUrl();
     if (!url) return false;
-    // Mark the reload in flight. `models:list` reports this as `pending` so a
-    // caller (and the model smoke probe) waits for the page to finish loading
-    // instead of running executeJavaScript against a navigating frame, which
-    // never settles.
-    modelCatalogRefreshState = { at: new Date().toISOString(), state: 'reloading', phase: 'reloading' };
     const contents = mainWindow.webContents;
-    contents.once('did-stop-loading', () => {
-      modelCatalogRefreshState = { at: new Date().toISOString(), state: 'refreshed', phase: 'done' };
-    });
     void contents.loadURL(url).catch((error) => {
-      modelCatalogRefreshState = { at: new Date().toISOString(), state: 'failed', phase: 'done', message: error.message };
       reportBootstrapProblem(`workbench reload failed (${reason}): ${error.message}`);
     });
     return true;
@@ -1278,55 +1206,6 @@ async function restartHarnessRuntime(reason) {
   reloadWorkbench(reason);
   harness.append('harness.restarted', { reason, runtime: runtime.slotRoot, dsh: runtime.runtime });
   return runtime;
-}
-
-// Batched settle window for a model-catalog change.
-//
-// Nothing is driven from here any more. `profiles/model-catalog.json` is the
-// only input, and the Harness plugin (`taskhive-codex-model`) watches it
-// directly: a catalog edit makes it recompute its route set and call
-// `AdapterRegistrationHandle.replace()`, which republishes the payload-free
-// `llm/adapters-updated` owner event. Every loaded client answers that event by
-// refetching `session.modelCatalog()` and re-rendering the composer model seat
-// and the /model popup IN PLACE, so a visibility tick or a custom provider
-// add/remove needs no page reload, no Harness restart, no port change and drops
-// no view.
-//
-// What is left here is the observable contract the renderer and the model smoke
-// probe already wait on: `refreshState.pending` stays true for one batched
-// window (a burst of checkbox clicks collapses into one) covering the watcher
-// debounce, the host round trip and the client re-render, then reports `done`.
-// The window is deliberately generous, because the live event is the only
-// completion signal left: nothing user-visible waits on this timer (the picker
-// updates as soon as the event lands), so being late costs nothing while being
-// early would let the smoke probe read the DOM before the client re-rendered.
-function scheduleModelCatalogRefresh(delayMs = 1500) {
-  if (modelCatalogRefreshTimer) clearTimeout(modelCatalogRefreshTimer);
-  modelCatalogRefreshState = { at: new Date().toISOString(), state: 'refreshing', phase: 'refreshing', mode: 'live' };
-  modelCatalogRefreshTimer = setTimeout(() => {
-    modelCatalogRefreshTimer = null;
-    modelCatalogRefreshState = { at: new Date().toISOString(), state: 'refreshed', phase: 'done', mode: 'live' };
-  }, delayMs);
-  return true;
-}
-
-// 用户的删除要求（2026-10）：ModLens 视觉桥整体删除，"AI 实时监视"也一并移除，因此
-// 本机**没有任何视觉通道**。这里保留一个**显式降级**的常量（而不是把字段整个删掉），
-// 让 models:list 的装饰逻辑能对界面说清"视觉未接入"，而不是留下一个悬空的能力标记
-// 或让每个调用点各自猜测字段是否存在。
-const NO_VISION_CHANNEL = Object.freeze({ state: 'unsupported', route: null, ready: false, readyProviders: [], providers: [] });
-
-function modelHealthSnapshot() {
-  if (modelHealthCache && modelHealthCache.expiresAt > Date.now()) return modelHealthCache.value;
-  if (!modelHealthPromise) {
-    modelHealthPromise = (async () => {
-      let claude = { id: 'claude-code', installed: null, authenticated: false, state: 'checking', version: null, command: null };
-      const [claudeResult] = await Promise.allSettled([claudeCodeStatusAsync()]);
-      if (claudeResult.status === 'fulfilled') claude = claudeResult.value;
-      modelHealthCache = { value: { claude, vision: NO_VISION_CHANNEL }, expiresAt: Date.now() + 60000 };
-    })().catch(() => {}).finally(() => { modelHealthPromise = null; });
-  }
-  return { claude: { id: 'claude-code', installed: null, authenticated: false, state: 'checking', version: null, command: null }, vision: NO_VISION_CHANNEL };
 }
 
 function surfaceDescriptors() {
@@ -1960,7 +1839,7 @@ const CODESYS_PREOPEN_ON_START_ENV = 'TASKHIVE_CODESYS_PREOPEN_ON_START';
 //     把它关掉之后，live 树那个文件与另外两棵树的同名文件再也不可能字节相同。
 //   · 读写的**机制**是既有的 `app/atomic-json.js`（readJson / writeJson：同目录临时文件 +
 //     fsync + rename，保留一代 `.bak`，损坏时先隔离再从 `.bak` 恢复）——与 directories.json、
-//     model-catalog.json、browser-preferences.json、codesys-transfer.json 完全同一条路径。
+//     browser-preferences.json、codesys-transfer.json 完全同一条路径。
 //     没有新造存储机制，也没有引入第二套配置读写代码。
 const CODESYS_PREFERENCES_FILE = 'codesys-preferences.json';
 
@@ -2146,7 +2025,7 @@ async function showPluginSurface(kind) {
     pluginSurfaceView = new WebContentsView({
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
     });
-    pluginSurfaceView.setBackgroundColor('#ffffff');
+    pluginSurfaceView.setBackgroundColor(themeBackgroundColor());
     // The shell carries the preload bridge; keep it pinned to app/renderer.
     guardWorkbenchNavigation(pluginSurfaceView.webContents, 'plugin-surface');
     attachRendererConsoleLogging(pluginSurfaceView.webContents, 'plugin-surface');
@@ -2206,6 +2085,7 @@ async function showPluginSurface(kind) {
     try {
       await pluginSurfaceView.webContents.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { embed: '1', surface: 'chat' } });
       pluginSurfaceLoaded = true;
+      sendThemeTo(pluginSurfaceView.webContents);
     } catch (error) {
       if (!/ERR_ABORTED\s*\(-3\)|ERR_ABORTED/i.test(String(error?.message || error))) throw error;
     }
@@ -2333,35 +2213,6 @@ function writeDshPatch() {
   const profileRoot = path.join(dshHome, 'profiles', 'web');
   const nodeModules = path.join(profileRoot, 'node_modules');
   fs.mkdirSync(nodeModules, { recursive: true });
-  // Third-party DSH plugins are installed in their own repository folders.
-  // Cordis resolves ESM peer imports from that folder first, so link the
-  // bundled Harness packages into distill explicitly instead of relying on a
-  // machine-global pnpm workspace. This keeps the copy/release self-contained.
-  const ensureDistillPeers = () => {
-    const distillDir = path.join(runtimeRoot, 'plugins', 'installed', 'distill');
-    if (!fs.existsSync(path.join(distillDir, 'package.json'))) return;
-    const pnpmRoot = path.join(runtimeRoot, 'harness', 'runtime', 'slot', 'payload', 'node_modules', '.pnpm');
-    const scopeDir = path.join(distillDir, 'node_modules', '@deepseek-ai');
-    fs.mkdirSync(scopeDir, { recursive: true });
-    for (const name of ['schemastery', 'dsh-skill', 'dsh-tools', 'dsh-timeout']) {
-      const packageDir = fs.readdirSync(pnpmRoot, { withFileTypes: true })
-        .find((entry) => entry.isDirectory() && entry.name.startsWith(`@deepseek-ai+${name}@`));
-      if (!packageDir) continue;
-      const target = path.join(pnpmRoot, packageDir.name, 'node_modules', '@deepseek-ai', name);
-      const link = path.join(scopeDir, name);
-      let linked = false;
-      try { linked = fs.realpathSync(link).toLowerCase() === fs.realpathSync(target).toLowerCase(); } catch { /* create below */ }
-      if (linked) continue;
-      try {
-        const stat = fs.lstatSync(link);
-        if (stat.isSymbolicLink()) fs.unlinkSync(link);
-      } catch { /* absent */ }
-      try { fs.symlinkSync(target, link, 'junction'); } catch (error) {
-        fs.appendFileSync(path.join(runtimeRoot, 'logs', 'errors.log'), `${new Date().toISOString()} distill-peer ${name} ${error.message}\n`, 'utf8');
-      }
-    }
-  };
-  ensureDistillPeers();
   const packages = pluginManager?.dshPackages?.() || [];
   let bundledNames = new Set();
   try {
@@ -2427,24 +2278,17 @@ function writeDshPatch() {
   const inserts = packages
     .filter((item) => !bundledNames.has(item.packageName))
     .map((item) => {
-      // Distill stays force-disabled by TaskHive policy (T019). Every other
-      // plugin keeps the config it declares for itself.
-      const config = item.packageName === '@loserfox/distill' ? ['        enabled: false'] : declaredInsertConfig(item.dir);
+      // Every plugin keeps the insert config it declares for itself.
+      const config = declaredInsertConfig(item.dir);
       const block = config.length ? `\n      config:\n${config.join('\n')}` : '';
       return `    - id: ${item.id}\n      name: '${item.packageName}'${block}`;
     });
-  const patch = `# TaskHive1.0 model route\n- id: agent-default-model\n  config:\n    provider: ${modelCatalog.defaultRoute.providerId}\n    model: ${modelCatalog.defaultRoute.modelId}\n- id: llm-deepseek\n  disabled: true\n- id: web-search-deepseek\n  disabled: true\n${inserts.length ? `- insert:\n${inserts.join('\n')}\n` : '- insert: []\n'}`;
-  // T149：落盘前的**最后一道断言** —— 只校验真正被插入 YAML 的两个值的字符集/换行。
-  // （不要解析整份 patch 计数 `- id:`：合法的 `insert` 行本身就长这样，会误判。）
-  const routeProvider = String((modelCatalog.defaultRoute && modelCatalog.defaultRoute.providerId) || '');
-  const routeModel = String((modelCatalog.defaultRoute && modelCatalog.defaultRoute.modelId) || '');
-  const providerOk = /^[a-z0-9._-]+$/i.test(routeProvider);
-  const modelOk = /^[A-Za-z0-9._:\/@+-]*$/.test(routeModel);
-  if (!providerOk || !modelOk || /[\r\n]/.test(`${routeProvider}${routeModel}`)) {
-    const detail = `provider="${routeProvider}" model="${routeModel}"`;
-    reportBootstrapProblem(`拒绝写入被污染的 DSH patch（${detail}）`);
-    throw new Error(`模型路由包含非法字符，已拒绝写入 DSH 配置（${detail}）`);
-  }
+  // 模型路由与 provider/API Key 全部归 DSH 原生「模型」页管理（settings.yaml +
+  // DSH 原生凭据存储）。TaskHive 不再向 patch 写 `agent-default-model`，也不再
+  // 禁用原生 `llm-deepseek` —— 否则每次启动都会把用户在原生页配置的路由覆盖回
+  // 旧值，并让原生 provider 永远处于 disabled。这里只保留与模型无关的策略：
+  // DeepSeek 的联网搜索通道不使用（只要 API 对话通道）。
+  const patch = `# TaskHive DSH patch（模型配置由原生「模型」页管理）\n- id: web-search-deepseek\n  disabled: true\n${inserts.length ? `- insert:\n${inserts.join('\n')}\n` : '- insert: []\n'}`;
   fs.writeFileSync(patchPath, patch, 'utf8');
   return patchPath;
 }
@@ -2506,6 +2350,10 @@ function registerSurfaceIpc() {
 
 // T155：由 registerIpc() 机械拆出的域注册函数（按通道前缀分组；处理器实现逐字未改动）。
 function registerAppIpc() {
+  onTrusted('app:theme-changed', (event, input) => {
+    if (event.sender !== mainWindow?.webContents) return;
+    applyDshThemePreference(input?.preference);
+  });
   onTrusted('app:close-confirmation-result', async (event, confirmed) => {
     if (event.sender !== mainWindow?.webContents || !closePromptInFlight) return;
     closePromptInFlight = false;
@@ -2520,175 +2368,6 @@ function registerAppIpc() {
     suspendedCloseSurface = null;
     mainWindow?.focus();
   });
-}
-
-// T155：由 registerIpc() 机械拆出的域注册函数（按通道前缀分组；处理器实现逐字未改动）。
-function registerModelIpc() {
-  handleTrusted('models:list', async () => {
-    const catalog = structuredClone(modelCatalog);
-    // Health probes invoke local CLIs and drivers. Start them in the
-    // background so opening the picker only reads the in-memory catalog.
-    const health = modelHealthSnapshot();
-    const codex = catalog.providers.find((item) => item.id === 'codex-cli');
-    if (codex && !pluginEnabled('taskhive-codex-model')) codex.state = 'disabled';
-    const claude = catalog.providers.find((item) => item.id === 'claude-code');
-    if (claude) Object.assign(claude, health.claude);
-    const vision = health.vision;
-    const web = catalog.providers.find((item) => item.id === 'web-ai');
-    if (web) Object.assign(web, { state: pluginEnabled('web-ai') ? 'ready' : 'disabled', capabilities: ['text', 'isolated-browser-session'], authentication: 'user-managed-browser-session', inputModalities: ['text'], vision: { state: 'unsupported', route: null, providers: [] } });
-    const video = catalog.providers.find((item) => item.id === 'video-local');
-    if (video) { const entries = fs.readdirSync(path.join(root, 'video-models'), { withFileTypes: true }).filter((entry) => entry.name.toLowerCase() !== 'readme.md'); Object.assign(video, { state: entries.length ? 'ready' : 'unconfigured', installedModels: entries.map((entry) => entry.name), capabilities: ['video-generation'] }); }
-    // Config-driven providers (DeepSeek API, Ollama, every custom endpoint)
-    // report readiness from their stored endpoint + credential instead of the
-    // literal `unconfigured` baked into the catalog file, which previously made
-    // them impossible to select even when fully configured.
-    for (const provider of catalog.providers) provider.state = resolveConfiguredState(provider);
-    decorateProviderCredentials(catalog);
-    // 用户的删除要求（2026-10）：ModLens 已删除，所以这里不再给任何 provider 挂
-    // `vision-via-modlens` 或把 inputModalities 提升为 `['text','image']`。改为**显式
-    // 降级**：每个非网页 provider 都明确报告"视觉未接入"，界面因此可以说清事实，而
-    // 不是继续显示一个已经不存在的能力。
-    for (const provider of catalog.providers.filter((item) => !['video-local', 'web-ai'].includes(item.id))) {
-      provider.capabilities = [...new Set([...(provider.capabilities || []), 'text'])];
-      provider.vision = { ...vision, providers: [] };
-      provider.inputModalities = ['text'];
-    }
-    catalog.visibleModels = catalog.providers.flatMap((provider) => (provider.models || []).filter((modelId) => catalog.visibility?.[`${provider.id}::${modelId}`] !== false).map((modelId) => ({ providerId: provider.id, providerName: provider.name, modelId, kind: provider.kind, state: provider.state, vision: provider.vision || null })));
-    // Expose the catalog-refresh state so a caller (and the model smoke probe) can
-    // tell whether a visibility change has reached the running client yet. Two
-    // phases count as pending: the batched live-refresh window (`refreshing`) and
-    // a workbench reload after a restart (`reloading`). Either way nobody may run
-    // executeJavaScript against a client that has not re-rendered its model list.
-    catalog.refreshState = { pending: Boolean(modelCatalogRefreshTimer) || modelCatalogRefreshState.phase === 'refreshing' || modelCatalogRefreshState.phase === 'reloading', ...modelCatalogRefreshState };
-    return catalog;
-  });
-  handleTrusted('models:select', async (_event, input) => {
-    const provider = modelCatalog.providers.find((item) => item.id === input?.providerId);
-    const modelId = String(input?.modelId || '');
-    if (!provider || !provider.models.includes(modelId)) throw new Error('模型不在受支持目录中');
-    if (modelCatalog.visibility?.[`${provider.id}::${modelId}`] === false) throw new Error('模型已在设置中隐藏，不能作为默认路由');
-    if (provider.id === 'codex-cli' && !pluginEnabled('taskhive-codex-model')) throw new Error('Codex 模型插件未启用');
-    if (provider.id === 'claude-code') Object.assign(provider, await claudeCodeStatusAsync());
-    if (provider.id === 'web-ai') provider.state = pluginEnabled('web-ai') ? 'ready' : 'disabled';
-    // Recompute config-driven readiness (DeepSeek API / Ollama / any custom
-    // endpoint) from the live credential store, so a freshly configured
-    // endpoint is selectable without hand-editing the catalog file.
-    if (['api', 'local'].includes(provider.kind)) provider.state = resolveConfiguredState(provider);
-    if (provider.state !== 'ready') throw new Error(`${provider.name} 尚未完成认证或健康检查`);
-    if (provider.id === 'web-ai') {
-      modelCatalog.browserRoute = { providerId: provider.id, modelId };
-      saveModelCatalog();
-      harness.append('model.browser-route.changed', { providerId: provider.id, modelId, navigation: 'deferred-until-login-action' });
-      return { catalog: structuredClone(modelCatalog), runtime: harnessRuntime.status(), requiresBrowserLogin: true };
-    }
-    modelCatalog.defaultRoute = { providerId: provider.id, modelId };
-    saveModelCatalog();
-    const runtime = await restartHarnessRuntime('model-route');
-    harness.append('model.route.changed', { providerId: provider.id, modelId, runtime: runtime.slotRoot });
-    return { catalog: structuredClone(modelCatalog), runtime };
-  });
-  handleTrusted('models:set-visible', (_event, input) => harness.runTool('models.set-visible', { providerId: input?.providerId, modelId: input?.modelId }, () => {
-    const provider = modelCatalog.providers.find((item) => item.id === String(input?.providerId || ''));
-    const modelId = String(input?.modelId || '');
-    if (!provider?.models?.includes(modelId)) throw new Error('模型不存在');
-    // Hiding is the mirror image of `models:select`, which refuses to make a
-    // hidden model the default route. Nothing enforced the converse, so this
-    // toggle could hide the model a turn is actually routed to and leave
-    // `defaultRoute` pointing at an invisible route. The shipped catalog was
-    // found in exactly that state (codex-cli/gpt-5.5 hidden while still the
-    // default), which is the same "the composer model control vanished" family
-    // as T049/T064. Refuse the edit rather than silently moving the user's route.
-    if (input?.visible !== true && modelCatalog.defaultRoute?.providerId === provider.id && modelCatalog.defaultRoute?.modelId === modelId) {
-      throw new Error('该模型是当前默认路由，不能隐藏：请先在输入框切换模型');
-    }
-    modelCatalog.visibility[`${provider.id}::${modelId}`] = input?.visible === true;
-    saveModelCatalog();
-    // The plugin watches this file, so writing it is the whole refresh: it
-    // republishes the registry event and every loaded client re-reads the
-    // catalog in place. Ticks are still batched so a burst of clicks settles
-    // into one reported refresh instead of one per click.
-    scheduleModelCatalogRefresh();
-    return { providerId: provider.id, modelId, visible: input?.visible === true, refreshPending: true, lastRefresh: modelCatalogRefreshState };
-  }));
-  handleTrusted('models:add-custom', (_event, input) => harness.runTool('models.add-custom', { providerId: input?.providerId, modelId: input?.modelId }, () => {
-    const providerId = String(input?.providerId || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '-');
-    // T149：modelId 之前只 trim，随后会被**不加引号**拼进 DSH patch 的 YAML
-    // （见 writeDshPatch 的 `model: ${...}`）。渲染层可借此注入 `\n- id: <插件>\n  disabled: false`
-    // 之类顶层行，改写被强制禁用的插件配置 —— 属"渲染层 → 运行时插件配置"的越权写入。
-    const modelId = String(input?.modelId || '').trim().replace(/[^A-Za-z0-9._:\/@+-]/g, '_');
-    const name = String(input?.name || providerId).trim();
-    const kind = ['api', 'local', 'cli'].includes(input?.kind) ? input.kind : 'api';
-    if (!providerId || !modelId || !name) throw new Error('自定义模型需要 Provider ID、名称和 Model ID');
-    if (modelCatalog.providers.some((item) => item.id === providerId)) throw new Error('Provider ID 已存在');
-    if (kind === 'cli') throw new Error('自定义 CLI 提供方暂不支持：请使用 kind=api（OpenAI 兼容）或 kind=local（Ollama 兼容）');
-    // `endpoint` + `apiKeyEnv` are what the adapter actually needs. Without them
-    // a custom provider could be created but never make a request, so they are
-    // required for api/local instead of being silently omitted.
-    const endpoint = String(input?.endpoint || '').trim().replace(/\/+$/, '');
-    if (kind === 'api' && !endpoint) throw new Error('API 兼容提供方需要填写服务地址（例如 https://api.example.com/v1）');
-    if (endpoint && !/^https?:\/\//i.test(endpoint)) throw new Error('服务地址必须以 http:// 或 https:// 开头');
-    const apiKeyEnv = String(input?.apiKeyEnv || '').trim() || `${providerId.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`;
-    const apiKey = String(input?.apiKey || '').trim();
-    // `protocol: 'anthropic'` selects the Anthropic Messages adapter; anything
-    // else uses the OpenAI-compatible chat-completions adapter.
-    const protocol = String(input?.protocol || 'openai').trim().toLowerCase() === 'anthropic' ? 'anthropic' : 'openai';
-    const entry = {
-      id: providerId, name, kind, state: 'unconfigured',
-      authentication: kind === 'local' ? 'local-runtime' : 'api-key',
-      custom: true, models: [modelId],
-    };
-    if (endpoint) entry.endpoint = endpoint;
-    if (kind === 'api') { entry.apiKeyEnv = apiKeyEnv; entry.protocol = protocol; }
-    // Carry an optional model context limit so long-conversation budgeting stays
-    // accurate for third-party endpoints.
-    const contextWindow = Number.parseInt(input?.contextWindow, 10);
-    if (Number.isFinite(contextWindow) && contextWindow > 0) entry.contextWindow = contextWindow;
-    modelCatalog.providers.push(entry);
-    if (apiKey) { const creds = readApiCredentials(); creds[providerId] = { ...(creds[providerId] || {}), apiKey }; writeApiCredentials(creds); }
-    entry.state = resolveConfiguredState(entry);
-    modelCatalog.visibility[`${providerId}::${modelId}`] = input?.visible !== false;
-    saveModelCatalog();
-    // The plugin registers a route for a newly declared api/local provider on its
-    // own when the write lands, so no restart and no reload is needed here.
-    scheduleModelCatalogRefresh();
-    return { providerId, modelId, state: entry.state, endpoint: endpoint || null, apiKeyEnv: entry.apiKeyEnv || null, refreshPending: true };
-  }));
-  handleTrusted('models:set-credential', async (_event, input) => harness.runTool('models.set-credential', { providerId: input?.providerId }, async () => {
-    const provider = modelCatalog.providers.find((item) => item.id === String(input?.providerId || ''));
-    if (!provider) throw new Error('模型提供方不存在');
-    if (!['api', 'local'].includes(provider.kind)) throw new Error(`${provider.name} 不使用 API 凭据`);
-    const endpoint = input?.endpoint === undefined ? undefined : String(input.endpoint || '').trim().replace(/\/+$/, '');
-    if (endpoint !== undefined) {
-      if (endpoint && !/^https?:\/\//i.test(endpoint)) throw new Error('服务地址必须以 http:// 或 https:// 开头');
-      if (endpoint) provider.endpoint = endpoint; else delete provider.endpoint;
-    }
-    if (provider.kind === 'api') provider.apiKeyEnv = String(input?.apiKeyEnv || '').trim() || apiKeyEnvName(provider);
-    const creds = readApiCredentials();
-    const next = String(input?.apiKey ?? '').trim();
-    if (input?.apiKey !== undefined) {
-      if (next) creds[provider.id] = { ...(creds[provider.id] || {}), apiKey: next };
-      else delete creds[provider.id];
-      writeApiCredentials(creds);
-    }
-    provider.state = resolveConfiguredState(provider);
-    saveModelCatalog();
-    // The Harness child only sees credentials through its environment, so it has
-    // to be re-launched for a new key to take effect.
-    const runtime = await restartHarnessRuntime('model-credential');
-    harness.append('model.credential.updated', { providerId: provider.id, hasApiKey: Boolean(creds[provider.id]?.apiKey), endpoint: provider.endpoint || null, state: provider.state });
-    return { providerId: provider.id, state: provider.state, hasApiKey: Boolean(creds[provider.id]?.apiKey), apiKeyMasked: maskApiKey(creds[provider.id]?.apiKey), endpoint: provider.endpoint || null, runtime };
-  }));
-  handleTrusted('models:remove-custom', (_event, providerId) => harness.runTool('models.remove-custom', { providerId }, () => {
-    const index = modelCatalog.providers.findIndex((item) => item.id === String(providerId || '') && item.custom === true);
-    if (index < 0) throw new Error('只能删除自定义模型提供方');
-    const [removed] = modelCatalog.providers.splice(index, 1);
-    for (const modelId of removed.models || []) delete modelCatalog.visibility[`${removed.id}::${modelId}`];
-    const creds = readApiCredentials();
-    if (creds[removed.id]) { delete creds[removed.id]; writeApiCredentials(creds); }
-    saveModelCatalog();
-    scheduleModelCatalogRefresh();
-    return { providerId: removed.id, removed: true, refreshPending: true };
-  }));
 }
 
 // T155：由 registerIpc() 机械拆出的域注册函数（按通道前缀分组；处理器实现逐字未改动）。
@@ -2720,6 +2399,20 @@ function registerSettingsIpc() {
   handleTrusted('settings:directory-save', (_event, input) => harness.runTool('settings.directory-save', { id: input?.id, previousId: input?.previousId }, () => directoryStore.upsert(input || {})));
   handleTrusted('settings:directory-remove', (_event, id) => harness.runTool('settings.directory-remove', { id }, () => directoryStore.remove(id)));
   handleTrusted('settings:directory-restore', () => harness.runTool('settings.directory-restore', {}, () => directoryStore.restore()));
+  handleTrusted('settings:directory-compare', async (_event, id) => {
+    if (String(id || '') !== 'program') throw new Error('只允许检查程序仓库');
+    const entry = (directoryStore.read().entries || []).find((item) => item.id === 'program');
+    if (!entry) throw new Error('程序仓库未配置');
+    const result = await inspectProgramRepository(entry);
+    harness.append('settings.directory-compare', {
+      id: 'program',
+      ok: result.ok === true,
+      status: result.status || result.reason || '',
+      ahead: Number(result.ahead) || 0,
+      behind: Number(result.behind) || 0,
+    });
+    return result;
+  });
   onTrusted('settings:visibility', (event, visible) => {
     if (event.sender !== mainWindow?.webContents) return;
     if (visible) {
@@ -2772,25 +2465,14 @@ async function classifyKnowledgeWithAi(input) {
   const cards = (repositories.knowledge.listCards('') || []).filter((card) => card.status === 'approved');
   if (!cards.length) return { ok: false, reason: '还没有已入库的卡片可整理' };
   const timeoutMs = Math.max(20000, Math.min(240000, Number(input && input.timeoutMs) || 120000));
-  // T148：**用当前会话正在用的模型**，不再写死 codex。
-  // `modelCatalog.defaultRoute` 就是模型设置里选中的路由（`models:select` 会改它，
-  // 并同步进 Harness 的 `agent-default-model`），因此它 = 用户当前会话在用的 AI。
-  // 然后按 provider 的 kind 分派：api（OpenAI/Anthropic 兼容）→ HTTP；codex-cli → codex exec；
-  // cli（Claude Code）→ claude -p；local（Ollama）→ 本地 HTTP；web（网页 AI）→ 无法脚本调用。
-  const route = {
-    providerId: String((input && (input.providerId || input.provider)) || (modelCatalog.defaultRoute && modelCatalog.defaultRoute.providerId) || '').trim(),
-    modelId: String((input && (input.modelId || input.model)) || (modelCatalog.defaultRoute && modelCatalog.defaultRoute.modelId) || '').trim(),
-  };
-  const provider = (modelCatalog.providers || []).find((item) => item.id === route.providerId) || null;
-  // T154：默认 DeepSeek。显式指定 provider 时尊重调用方；否则优先用 DSH 配置里的 DeepSeek。
-  const explicitProvider = Boolean(input && (input.providerId || input.provider));
-  const deepseek = explicitProvider ? null : resolveDeepseekRoute();
-  if (deepseek) {
-    route.providerId = 'deepseek';
-    route.modelId = deepseek.model;
-  }
-  const kind = deepseek ? 'deepseek' : (provider ? String(provider.kind || '').trim() : '');
-  const label = deepseek ? 'DeepSeek' : (provider ? `${provider.name}${route.modelId ? ` · ${route.modelId}` : ''}` : (route.providerId || '未知模型'));
+  // 优先使用知识库界面从当前对话模型选择器带来的 provider/model；只有它不可用时
+  // 才回退到旧的 DeepSeek 配置。这样「AI 整理」与当前对话框用的是同一个模型。
+  const configured = resolveDshConfiguredModelRoute(input || {});
+  const deepseek = configured || resolveDeepseekRoute();
+  const route = deepseek
+    ? { providerId: configured ? configured.providerId : 'deepseek', modelId: deepseek.model, kind: configured ? configured.kind : 'deepseek', label: configured ? configured.label : 'DeepSeek' }
+    : { providerId: '', modelId: '', kind: '', label: '未配置可用模型' };
+  const label = route.label;
   const clean = (value, limit) => String(value || '')
     .replace(/```[\s\S]*?```/g, ' ').replace(/https?:\/\/\S+/g, ' ')
     .replace(/[`*_>#|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit || 160);
@@ -2802,30 +2484,6 @@ async function classifyKnowledgeWithAi(input) {
     '',
     lines
   ].join('\n');
-  // 通用 CLI 运行器（codex / claude）：prompt 走 stdin，避免多行中文被引号/转义破坏。
-  const runCli = (command, args) => new Promise((resolve, reject) => {
-    let settled = false;
-    const child = spawn('cmd.exe', ['/c', command, ...args], {
-      cwd: root, windowsHide: true, env: { ...process.env, NO_COLOR: '1' }
-    });
-    let stdout = ''; let stderr = '';
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      try { child.kill(); } catch { /* already gone */ }
-      reject(new Error(`${label} 超时（${Math.round(timeoutMs / 1000)}s）`));
-    }, timeoutMs);
-    child.stdout.on('data', (chunk) => { stdout += chunk.toString(); });
-    child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
-    child.on('error', (error) => { if (settled) return; settled = true; clearTimeout(timer); reject(error); });
-    child.on('close', (code) => {
-      if (settled) return;
-      settled = true; clearTimeout(timer);
-      if (code === 0 && stdout.trim()) resolve(stdout);
-      else reject(new Error((stderr || `${command} 退出码 ${code}`).toString().slice(0, 300)));
-    });
-    try { child.stdin.write(prompt); child.stdin.end(); } catch { /* close 事件会兜住 */ }
-  });
   // HTTP 调用（带超时）：OpenAI 兼容 `${endpoint}/chat/completions` 或 Anthropic Messages。
   const postJson = async (url, headers, body) => {
     const controller = new AbortController();
@@ -2837,41 +2495,11 @@ async function classifyKnowledgeWithAi(input) {
     } finally { clearTimeout(timer); }
   };
   const askModel = async () => {
-    if (kind === 'deepseek') {
-      // T154：DeepSeek（OpenAI 兼容 `${baseURL}/chat/completions`）。
-      const data = await postJson(`${deepseek.baseURL}/chat/completions`,
-        { 'content-type': 'application/json', authorization: `Bearer ${deepseek.apiKey}` },
-        { model: deepseek.model, temperature: 0.2, stream: false, messages: [{ role: 'user', content: prompt }] });
-      return (((data.choices || [])[0] || {}).message || {}).content || '';
-    }
-    if (kind === 'api') {
-      const endpoint = String(effectiveProviderEndpoint(provider) || '').replace(/\/$/, '');
-      const credentials = readApiCredentials();
-      const apiKey = String((credentials[provider.id] && credentials[provider.id].apiKey) || process.env[apiKeyEnvName(provider)] || '').trim();
-      if (!endpoint) throw new Error(`${label} 未配置端点`);
-      if (!apiKey) throw new Error(`${label} 未配置 API Key`);
-      if (String(provider.protocol || '') === 'anthropic') {
-        const data = await postJson(`${endpoint}/v1/messages`,
-          { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-          { model: route.modelId, max_tokens: 2048, messages: [{ role: 'user', content: prompt }] });
-        return ((data.content || [])[0] || {}).text || '';
-      }
-      const data = await postJson(`${endpoint}/chat/completions`,
-        { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-        { model: route.modelId, temperature: 0.2, stream: false, messages: [{ role: 'user', content: prompt }] });
-      return (((data.choices || [])[0] || {}).message || {}).content || '';
-    }
-    if (kind === 'codex-cli') {
-      // `--skip-git-repo-check`：cwd 非 git 仓库时 codex 会直接拒绝；不传 `-m` 用其自身默认模型。
-      return runCli('codex', ['exec', '--skip-git-repo-check', ...(route.modelId ? ['-m', route.modelId] : []), '-']);
-    }
-    if (kind === 'cli') return runCli('claude', ['-p', prompt]);
-    if (kind === 'local') {
-      const data = await postJson('http://127.0.0.1:11434/api/chat', { 'content-type': 'application/json' },
-        { model: route.modelId, stream: false, messages: [{ role: 'user', content: prompt }] });
-      return (data.message && data.message.content) || '';
-    }
-    throw new Error(`${label}（kind=${kind || 'unknown'}）暂不支持自动调用；请在模型设置里选择 API 或 CLI 模型`);
+    if (!deepseek) throw new Error('知识库 AI 整理需要先在原生「模型」页配置可用模型');
+    const data = await postJson(`${deepseek.baseURL}/chat/completions`,
+      { 'content-type': 'application/json', authorization: `Bearer ${deepseek.apiKey}` },
+      { model: deepseek.model, temperature: 0.2, stream: false, messages: [{ role: 'user', content: prompt }] });
+    return (((data.choices || [])[0] || {}).message || {}).content || '';
   };
   try {
     const output = await askModel();
@@ -2879,24 +2507,41 @@ async function classifyKnowledgeWithAi(input) {
     if (!match) throw new Error('AI 未返回可解析的 JSON');
     const parsed = JSON.parse(match[0]);
     const byId = new Map(cards.map((card) => [String(card.id), card]));
-    const applied = {};
-    let moved = 0;
+    const plan = {};
+    const assigned = new Set();
+    let planned = 0;
     for (const [book, ids] of Object.entries(parsed.books || {})) {
       const name = String(book || '').trim().slice(0, 40);
       if (!name || !Array.isArray(ids)) continue;
+      const unique = [];
       for (const id of ids) {
-        if (!byId.has(String(id))) continue;
-        repositories.knowledge.setCardCategory(String(id), name);
+        const key = String(id);
+        if (!byId.has(key) || assigned.has(key)) continue;
+        assigned.add(key);
+        unique.push(key);
+      }
+      if (unique.length) {
+        plan[name] = unique;
+        planned += unique.length;
+      }
+    }
+    if (!planned) throw new Error('AI 返回的分书结果为空');
+    if (input && input.preview === true) {
+      harness.append('knowledge.ai.classify.preview', { provider: route.providerId, kind: route.kind, model: route.modelId, books: Object.keys(plan).length, cards: planned });
+      return { ok: true, preview: true, provider: route.providerId, kind: route.kind, model: route.modelId, label, books: plan, cards: planned };
+    }
+    let moved = 0;
+    for (const [name, ids] of Object.entries(plan)) {
+      for (const id of ids) {
+        repositories.knowledge.setCardCategory(id, name);
         moved += 1;
       }
-      applied[name] = (applied[name] || 0) + ids.filter((id) => byId.has(String(id))).length;
     }
-    if (!moved) throw new Error('AI 返回的分书结果为空');
-    harness.append('knowledge.ai.classify', { provider: route.providerId, kind, model: route.modelId, books: Object.keys(applied).length, cards: moved });
-    return { ok: true, provider: route.providerId, kind, model: route.modelId, label, books: applied, cards: moved };
+    harness.append('knowledge.ai.classify', { provider: route.providerId, kind: route.kind, model: route.modelId, books: Object.keys(plan).length, cards: moved });
+    return { ok: true, provider: route.providerId, kind: route.kind, model: route.modelId, label, books: plan, cards: moved };
   } catch (error) {
-    harness.append('knowledge.ai.classify.failed', { provider: route.providerId, kind, model: route.modelId, reason: String((error && error.message) || error).slice(0, 200) });
-    return { ok: false, reason: String((error && error.message) || error), provider: route.providerId, kind, model: route.modelId, label };
+    harness.append('knowledge.ai.classify.failed', { provider: route.providerId, kind: route.kind, model: route.modelId, reason: String((error && error.message) || error).slice(0, 200) });
+    return { ok: false, reason: String((error && error.message) || error), provider: route.providerId, kind: route.kind, model: route.modelId, label };
   }
 }
 // ── T166 知识库导出 / 导入（单个可移植文件）—— 纯函数内核（自测切片区起点）────
@@ -3382,22 +3027,28 @@ function registerKnowledgeIpc() {
   handleTrusted('knowledge:create-card', (_event, input) => harness.runTool('knowledge.card.create', { title: input?.title }, () => repositories.knowledge.createCard(input || {})));
   handleTrusted('knowledge:capture-conversation', (_event, input) => harness.runTool('knowledge.card.capture-conversation', { title: input?.title, sourceSessionId: input?.sourceSessionId, sourceTaskId: input?.sourceTaskId }, () => repositories.knowledge.createCard({ ...(input || {}), source: input?.source || 'conversation-task-area', type: input?.type || 'conversation' })));
   handleTrusted('knowledge:review-card', (_event, input) => harness.runTool('knowledge.card.review', { id: input?.id, decision: input?.decision }, () => repositories.knowledge.reviewCard(input?.id, input?.decision)));
+  handleTrusted('knowledge:update-card', (_event, input) => harness.runTool('knowledge.card.update', { id: input?.id }, () => repositories.knowledge.updateCard(input?.id, input || {})));
   handleTrusted('knowledge:set-card-category', (_event, input) => harness.runTool('knowledge.card.category', { id: input?.id, category: input?.category }, () => repositories.knowledge.setCardCategory(input?.id, input?.category)));
   handleTrusted('knowledge:set-cards-category', (_event, input) => harness.runTool('knowledge.cards.category', { count: (input?.ids || []).length, category: input?.category }, () => repositories.knowledge.setCardsCategory(input?.ids, input?.category)));
+  handleTrusted('knowledge:delete-card', (_event, input) => harness.runTool('knowledge.card.delete', { id: input?.id }, () => repositories.knowledge.deleteCard(input?.id)));
+  handleTrusted('knowledge:delete-cards', (_event, input) => harness.runTool('knowledge.cards.delete', { count: (input?.ids || []).length }, () => repositories.knowledge.deleteCards(input?.ids)));
+  handleTrusted('knowledge:delete-book', (_event, input) => harness.runTool('knowledge.book.delete', { book: input?.book, count: (input?.ids || []).length }, () => repositories.knowledge.deleteBook(input?.book, input?.ids)));
+  handleTrusted('knowledge:trash-list', () => repositories.knowledge.listTrash());
+  handleTrusted('knowledge:trash-restore', (_event, input) => harness.runTool('knowledge.trash.restore', { id: input?.id }, () => repositories.knowledge.restoreTrash(input?.id)));
+  handleTrusted('knowledge:trash-purge', (_event, input) => harness.runTool('knowledge.trash.purge', { id: input?.id }, () => repositories.knowledge.purgeTrash(input?.id)));
   handleTrusted('knowledge:ai-classify', (_event, input) => classifyKnowledgeWithAi(input));
   handleTrusted('knowledge:books', () => repositories.knowledge.booksState());
   handleTrusted('knowledge:ai-route', () => {
-    const route = modelCatalog.defaultRoute || {};
-    const provider = (modelCatalog.providers || []).find((item) => item.id === route.providerId) || null;
-    return {
-      providerId: route.providerId || '',
-      modelId: route.modelId || '',
-      kind: provider ? String(provider.kind || '') : '',
-      label: provider ? `${provider.name}${route.modelId ? ` · ${route.modelId}` : ''}` : (route.providerId || '未知模型'),
-    };
+    const configured = resolveDshConfiguredModelRoute({});
+    const deepseek = configured || resolveDeepseekRoute();
+    return deepseek
+      ? { providerId: configured ? configured.providerId : 'deepseek', modelId: deepseek.model, kind: configured ? configured.kind : 'deepseek', label: configured ? configured.label : 'DeepSeek' }
+      : { providerId: '', modelId: '', kind: '', label: '未配置可用模型' };
   });
   handleTrusted('knowledge:set-book-meta', (_event, input) => harness.runTool('knowledge.book.meta', { from: input?.from, title: input?.title, color: input?.color }, () => repositories.knowledge.setBookMeta(input?.from, { title: input?.title, color: input?.color })));
+  handleTrusted('knowledge:merge-books', (_event, input) => harness.runTool('knowledge.books.merge', { from: input?.from, to: input?.to, count: (input?.ids || []).length }, () => repositories.knowledge.mergeBooks(input?.from, input?.to, input?.ids)));
   handleTrusted('knowledge:sync-status', () => harness.runTool('knowledge.sync.status', {}, () => repositories.knowledge.syncStatus()));
+  handleTrusted('knowledge:backup', () => harness.runTool('knowledge.backup', {}, () => ({ ok: true, path: repositories.knowledge.backupKnowledge('manual') })));
   handleTrusted('knowledge:repositories', () => {
     const base = path.join(root, 'knowledge');
     let catalog = null;
@@ -3840,7 +3491,7 @@ function registerCodesysIpc() {
       });
     });
   });
-  handleTrusted('codesys:online-status', () => harness.runTool('codesys.online.status', {}, async () => {
+  handleTrusted('codesys:online-status', (_event, input) => harness.runTool('codesys.online.status', {}, async () => {
     requirePluginEnabled('codesys-monitor');
     const state = await codesysScriptEngine.onlineStatus();
     return {
@@ -3848,6 +3499,9 @@ function registerCodesysIpc() {
       authorization: codesysOnlineAuthorization.snapshot(),
       grantableOnlineCapabilities: codesysOnlineAuthorization.grantable,
       deniedOnlineCapabilities: codesysOnlineAuthorization.denied,
+      // A1：程序版本提示（非阻塞）。界面用 projectPath 问“当前工程是否还是上次下载
+      // 时那一版”，据此显示提示；它绝不阻止登录/启停/写值等操作。
+      programVersion: codesysTransferStatus(input?.projectPath),
       // 引擎新鲜度随状态一起回去：界面据此提示"重启才生效"，不用等一串旧写法的报错。
       runtime: codesysEngineFreshness(),
     };
@@ -3936,9 +3590,6 @@ function registerCodesysIpc() {
           gatewayName: String(args.gatewayName || ''),
           gatewayGuid: String(args.gatewayGuid || ''),
           address: String(args.address || ''),
-          ipAddress: String(args.ipAddress || ''),
-          port: Number(args.port) || 0,
-          targetMode: result?.targetMode || 'address',
           applied: result?.applied || '',
           deferred: result?.deferred === true,
           source: String(args.source || 'scan'),
@@ -3996,6 +3647,11 @@ function registerCodesysIpc() {
     const args = input?.input && typeof input.input === 'object' ? input.input : {};
     const capability = actionCapability(action);
     if (!capability) throw Object.assign(new Error(`不支持的在线动作：${action || '(empty)'}`), { code: 'CODESYS_ONLINE_ACTION_INVALID' });
+    // 这一个值在下载 preflight、应用层动作和引擎调用三处都要用；历史上它只在
+    // `if (capability === 'download')` 块里声明，导致 start/stop/reset/写值/Force/
+    // 取消强制在 `codesysTransferConfirmed(projectPath)` 处抛 ReferenceError。
+    // 提到 handler 顶层，所有在线动作共用同一个来源。
+    const projectPath = String(args.projectPath || '');
     return harness.runTool(`codesys.online.${capability}`, { jobId: args.jobId || '' }, async () => {
       requirePluginEnabled('codesys-monitor');
       const authorization = codesysOnlineAuthorization.authorize({
@@ -4008,7 +3664,6 @@ function registerCodesysIpc() {
         throw Object.assign(new Error(authorization.reason), { code: authorization.code, details: { deniedOnlineCapabilities: authorization.denied } });
       }
       if (capability === 'download') {
-        const projectPath = String(args.projectPath || '');
         const preflight = evaluateDownloadPreflight({
           authorized: true,
           loggedIn: args.loggedIn === true,
@@ -4031,30 +3686,16 @@ function registerCodesysIpc() {
         }
       }
       // start / stop / reset / 写变量 / Force 全在应用层，必须先有一次"传输型"登录
-      // （「下载」或「在线修改」）。只登录不传输（Keep）的会话只能读在线变量，
-      // 不足以启停机械 —— 那时还没确认设备里跑的是哪一版程序。
+      // A1（用户裁决）：普通「登录」（Keep）之后也允许启停/复位/写值/Force。
+      // 这里只保留“授权/已连接/已登录应用”三项硬前提；不再要求传输型登录。
+      // “设备程序版本是否与当前工程一致”由界面上的非阻塞提示承担（A1），
+      // 写值/复位/Force 的逐字确认词与审计照旧，见下面第二道锁。
       const APP_LAYER_CAPABILITIES = ['start', 'stop', 'reset', 'write-variable', 'force'];
       if (APP_LAYER_CAPABILITIES.includes(capability)) {
-        // T151：这道锁的前提是"设备里跑的是哪一版程序"已经被确认，而确认只能来自
-        // 本进程**真实执行过**的 online-change / download（持久化在 profiles/codesys-transfer.json）。
-        // 旧实现只读渲染层自报的 `args.loginMode`，于是调用方传一个 'transfer' 就能绕过
-        // —— 进而对真实控制器执行 start/stop/reset（会驱动机械）。
-        if (!codesysTransferConfirmed(projectPath)) {
-          codesysOnlineAuthorization.appendAudit({
-            event: 'online-app-action-refused',
-            action,
-            capability,
-            reasons: ['CODESYS_ONLINE_TRANSFER_REQUIRED'],
-          });
-          throw Object.assign(new Error('尚未确认设备上的程序版本：请先执行「下载」或「在线修改」，再执行该动作。'), {
-            code: 'CODESYS_ONLINE_TRANSFER_REQUIRED'
-          });
-        }
         const preflight = evaluateAppActionPreflight({
           authorized: true,
           connected: args.connected === true,
           loggedIn: args.loggedIn === true,
-          loginMode: String(args.loginMode || ''),
         });
         if (!preflight.ok) {
           codesysOnlineAuthorization.appendAudit({
@@ -4107,9 +3748,20 @@ function registerCodesysIpc() {
         } : null,
         durationMs: result?.durationMs || 0,
         ok: result?.ok === true,
+        // 现场诊断（用户报障：退出/登录后 PLC 变成 STOP）：记录登录前是否读到了
+        // 应用状态、动作完成后的应用状态，以及 logout 是否跳过了会停机的
+        // application.logout()。下一次复现可以直接从审计里判断变化发生在哪一步。
+        stateBefore: result?.payload?.beforeLogin?.applicationState
+          || result?.payload?.beforeLogout?.applicationState
+          || result?.payload?.before?.applicationStateLabel
+          || '',
+        stateAfter: result?.payload?.applicationStateLabel
+          || result?.payload?.after?.applicationStateLabel
+          || '',
+        logoutSkipped: result?.payload?.applicationLogoutSkipped === true,
       });
       // T151：只有**真正成功**的传输型动作才登记"设备程序版本已确认"。
-      if (result?.ok === true && (capability === 'download' || capability === 'online-change')) {
+      if (result?.ok === true && capability === 'download') {
         recordCodesysTransfer(projectPath);
       }
       return result;
@@ -4666,7 +4318,6 @@ function registerIpc() {
   // 最终显示谁由 await 完成顺序决定，可能与用户操作顺序相反（"经常性空白/显示错的页"同族）。
   registerSurfaceIpc();
   registerAppIpc();
-  registerModelIpc();
   // Set or clear the credential/endpoint of an existing provider (used for the
   // built-in DeepSeek API entry as well as custom endpoints).
   registerSettingsIpc();
@@ -4689,10 +4340,8 @@ function registerIpc() {
   // 而界面刷新的实时性几乎无损（需要实时时刷新按钮走 `codesys:current-project`）。
   registerCodesysIpc();
   // ── Online (PLC) actions ────────────────────────────────────────────────────
-  // Only `login`, `logout` and `download` reach a controller, and only under an
-  // authorization the operator armed from the workbench UI. `online-change`,
-  // variable writes, start/stop/reset, debugging, breakpoints, stepping and Force
-  // have no IPC entry point at all.
+  // Only actions the operator explicitly armed reach a controller. debug /
+  // breakpoint / step have no ScriptEngine API and no IPC entry point.
   // 独立通道：界面**只要调用成功**就证明主进程不旧（旧主进程没有这个 handler，
   // 调用会直接失败）。这是唯一能自证"跑着的引擎是不是磁盘上那一份"的办法。
   // Device discovery. This is CODESYS' "scan network": the gateway broadcasts and
@@ -4725,13 +4374,14 @@ function registerIpc() {
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280, height: 820, minWidth: 960, minHeight: 640,
-    backgroundColor: '#f4f2ed',
+    backgroundColor: themeBackgroundColor(),
     icon: path.join(root, 'app', 'assets', 'taskhive-icon-v3.ico'),
     autoHideMenuBar: true,
     show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
   mainWindow.on('page-title-updated', (event) => { event.preventDefault(); mainWindow?.setTitle('TaskHive'); });
+  mainWindow.webContents.once('did-finish-load', () => sendThemeTo(mainWindow?.webContents));
   mainWindow.on('move', scheduleCodesysNativeMove);
   mainWindow.on('resize', scheduleCodesysNativeMove);
   mainWindow.on('ready-to-show', () => {
@@ -4746,7 +4396,6 @@ function createWindow() {
     suspendedCloseSurface = suspendChildViewsForClosePrompt();
     mainWindow.webContents.send('app:close-confirmation', {
       title: '关闭 TaskHive？',
-      detail: '关闭前会安全回收 Harness、终端、浏览器和插件任务。',
     });
   });
   // Correction to a wrong diagnosis that was recorded here: this used to claim
@@ -4891,10 +4540,11 @@ async function openShellRendererForProbe() {
     pluginSurfaceView = new WebContentsView({
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
     });
-    pluginSurfaceView.setBackgroundColor('#ffffff');
+    pluginSurfaceView.setBackgroundColor(themeBackgroundColor());
     guardWorkbenchNavigation(pluginSurfaceView.webContents, 'plugin-surface');
   }
   await pluginSurfaceView.webContents.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { embed: '1', surface: 'chat' } });
+  sendThemeTo(pluginSurfaceView.webContents);
   const ready = () => {
     const view = pluginSurfaceView;
     return Boolean(view && !view.webContents.isDestroyed() && !view.webContents.isLoading());
@@ -5167,7 +4817,7 @@ function monitorVisibleConsoleWindows(durationMs = 1600) {
 // context live: mainWindow is created later and pluginSurfaceKind changes on
 // every surface switch, so a captured value would go stale.
 const probes = createProbes({
-  BrowserWindow, codesysExternalProgramLifecycle, codesysFixtureIdentityStable, codesysFixtureLifecycleSnapshot, codesysSmokeProjectPath, crypto, currentHarnessFrame, dialog, execFile, fs, hideWebAiView, modelCatalog, monitorVisibleConsoleWindows, openSurfaceForProbe, path, root, showPluginSurface, visibleConsoleWindows, webAiBounds, webAiViews, webAiWindowState, webContents,
+  BrowserWindow, codesysExternalProgramLifecycle, codesysFixtureIdentityStable, codesysFixtureLifecycleSnapshot, codesysSmokeProjectPath, crypto, currentHarnessFrame, dialog, execFile, fs, hideWebAiView, monitorVisibleConsoleWindows, openSurfaceForProbe, path, root, showPluginSurface, visibleConsoleWindows, webAiBounds, webAiViews, webAiWindowState, webContents,
   get activeWebAiViewId() { return activeWebAiViewId; },
   set activeWebAiViewId(value) { activeWebAiViewId = value; },
   get codesysNativeHost() { return codesysNativeHost; },
@@ -5221,6 +4871,13 @@ app.whenReady().then(async () => {
   repairPersistedDefaultWorkspacePaths(runtimeRoot);
   noteRuntimeOwner(runtimeRoot);
   assertHarnessSlotConsistency(runtimeRoot);
+  applyDshThemePreference(readDshThemePreference());
+  nativeTheme.on('updated', () => {
+    if (nativeTheme.themeSource === 'system') {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(themeBackgroundColor());
+      broadcastTheme();
+    }
+  });
   // T152：目录清单的整树扫描（本机 9420 目录 / 41977 文件 / 2219 ms + 233 MB exe 重哈希）
   // 原先在这里就 `schedule(2500)`，正好落在 DSH 冷启动（4.3–4.9 s，冷缓存可达数十秒）
   // 的窗口里，两者争抢同一批文件的磁盘读。挪到主窗口创建之后，让它与首屏渲染争用而不是
@@ -5252,9 +4909,6 @@ app.whenReady().then(async () => {
     environment: {
       ...webAiBridge.environment(),
       ...mnemonEnvironment,
-      // API keys live only in the main process; the Harness child receives them
-      // as environment variables, which is the channel the adapter reads.
-      ...apiCredentialEnvironment(),
       DSH_SIDEBAR_SHELL: terminalShell.command,
       TASKHIVE_TERMINAL_SHELL_VERSION: terminalShell.version,
     },
@@ -5490,162 +5144,6 @@ app.whenReady().then(async () => {
       } finally {
         if (process.argv.includes('--smoke')) { await shutdownApplication(); app.exit(exitCode); }
       }
-    });
-  }
-  if (process.argv.includes('--smoke-model')) {
-    mainWindow.webContents.once('did-finish-load', async () => {
-      const result = await mainWindow.webContents.executeJavaScript(`(async () => {
-        const deadline = Date.now() + 30000;
-        const wait = (predicate) => new Promise((resolve) => { const check = () => { if (predicate()) return resolve(true); if (Date.now() >= deadline) return resolve(false); setTimeout(check, 100); }; check(); });
-        const apiReady = await wait(() => Boolean(window.taskhive?.listModels));
-        if (!apiReady) return { visible: false, options: [], reason: 'model-api-timeout' };
-        const modelCatalogOpenedAt = performance.now();
-        const catalog = await window.taskhive.listModels();
-        const firstCatalogOpenMs = Math.round(performance.now() - modelCatalogOpenedAt);
-        let verifiedCatalog = catalog;
-        const healthDeadline = Date.now() + 20000;
-        while (Date.now() < healthDeadline && verifiedCatalog.providers?.some((provider) => provider.id === 'claude-code' && provider.state === 'checking')) {
-          await new Promise((resolve) => setTimeout(resolve, 200));
-          verifiedCatalog = await window.taskhive.listModels();
-        }
-        const webLabels = ['DeepSeek（网页）','Kimi（网页）','豆包（网页）','腾讯元宝（网页）','通义千问（网页）','ChatGPT（网页）','Claude（网页）','Gemini（网页）'];
-        // Local (non-web) model labels the picker can offer. The deepseek-chat and
-        // deepseek-reasoner labels used to be listed here because the retired
-        // deepseek-api provider contributed them; leaving them would make the
-        // probe demand labels that no longer exist.
-        const localLabels = ['qwen2.5-coder','deepseek-coder-v2'];
-        const readNativeModels = async () => {
-          for (let index = 0; index < 3; index += 1) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); await new Promise((resolve) => setTimeout(resolve, 80)); }
-          const modelTrigger = [...document.querySelectorAll('button,[role="button"]')].find((node) => /选择模型/.test(String(node.getAttribute('aria-label') || node.getAttribute('title') || '')));
-          modelTrigger?.click();
-          await new Promise((resolve) => setTimeout(resolve, 300));
-          const modelRow = [...document.querySelectorAll('button,[role="menuitem"]')].find((node) => String(node.innerText || '').trim().split(/\\r?\\n/)[0] === '模型');
-          modelRow?.click();
-          await new Promise((resolve) => setTimeout(resolve, 500));
-          const pickerText = String(document.body?.innerText || '');
-          const nativeWebModels = webLabels.filter((label) => pickerText.includes(label));
-          const nativeLocalModels = localLabels.filter((label) => pickerText.includes(label));
-          const nativeGptModels = ['GPT-6 Astra', 'GPT-6 Sol', 'GPT-6 Luna', 'GPT-5.6 Sol', 'GPT-5.6 Terra', 'GPT-5.6 Luna', 'GPT-5.5'].filter((label) => pickerText.includes(label));
-          const nativeClaudeModels = ['Claude Fable', 'Claude Opus', 'Claude Sonnet', 'Claude Haiku'].filter((label) => pickerText.includes(label));
-          for (let index = 0; index < 2; index += 1) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); await new Promise((resolve) => setTimeout(resolve, 100)); }
-          return { modelTrigger: Boolean(modelTrigger), modelRow: Boolean(modelRow), pickerText, nativeWebModels, nativeLocalModels, nativeGptModels, nativeClaudeModels };
-        };
-        const initialNative = await readNativeModels();
-        // Expected picker counts, derived from the catalog the app just reported.
-        // The visibility map is user-editable, so the invariant is "the picker
-        // shows exactly the visible models", not a fixed number.
-        let expected = { gpt: 0, web: 0, local: 0, claude: 0 };
-        try {
-          const cat = await window.taskhive.listModels();
-          const visibleCount = (pid) => { const entry = cat.providers.find((item) => item.id === pid); return ((entry && entry.models) || []).filter((m) => cat.visibility[pid + '::' + m] !== false).length; };
-          expected = { gpt: visibleCount('codex-cli'), web: visibleCount('web-ai'), local: visibleCount('ollama-local'), claude: visibleCount('claude-code') };
-        } catch { /* leave zeros; the comparison below then reports a mismatch */ }
-        // A visibility change now schedules a batched Harness refresh (DSH builds
-        // its model registry at plugin boot, so without it the composer never saw
-        // the change — the reported bug). The picker therefore only reflects the
-        // toggle after that refresh lands, so wait for it instead of asserting
-        // immediately.
-        const waitForCatalogRefresh = async (timeoutMs = 25000) => {
-          const deadline = Date.now() + timeoutMs;
-          while (Date.now() < deadline) {
-            let state = null;
-            try { state = (await window.taskhive.listModels())?.refreshState || null } catch { state = null }
-            if (state && state.pending !== true) return state;
-            await new Promise((resolve) => setTimeout(resolve, 300));
-          }
-          return { pending: true, timedOut: true };
-        };
-        let hiddenNative = { nativeWebModels: [] };
-        let restoredNative = { nativeWebModels: [] };
-        let refreshStates = [];
-        try {
-          await window.taskhive.setModelVisible({ providerId: 'web-ai', modelId: 'gemini-web', visible: false });
-          refreshStates.push(await waitForCatalogRefresh());
-          hiddenNative = await readNativeModels();
-        } finally {
-          await window.taskhive.setModelVisible({ providerId: 'web-ai', modelId: 'gemini-web', visible: true });
-          refreshStates.push(await waitForCatalogRefresh());
-          restoredNative = await readNativeModels();
-        }
-        const nativeVisibilityRoundTrip = !hiddenNative.nativeWebModels.includes('Gemini（网页）') && restoredNative.nativeWebModels.includes('Gemini（网页）');
-        const probeProviderId = 'taskhive-probe-model';
-        let customRoundTrip = false;
-        try {
-          await window.taskhive.addCustomModel({ providerId: probeProviderId, name: 'TaskHive Probe', modelId: 'probe-model', kind: 'local', visible: true });
-          await window.taskhive.setModelVisible({ providerId: probeProviderId, modelId: 'probe-model', visible: false });
-          const withProbe = await window.taskhive.listModels();
-          customRoundTrip = withProbe.providers.some((provider) => provider.id === probeProviderId) && withProbe.visibility[probeProviderId + '::probe-model'] === false;
-        } finally {
-          await window.taskhive.removeCustomModel(probeProviderId).catch(() => {});
-        }
-        const trigger = [...document.querySelectorAll('button,[role="button"]')].find((node) => /^(设置|settings)$/i.test(String(node.innerText || node.getAttribute('aria-label') || '').trim()));
-        trigger?.click();
-        const dialogReady = await wait(() => Boolean(document.querySelector('[role="dialog"],[aria-modal="true"]')));
-        const dialog = document.querySelector('[role="dialog"],[aria-modal="true"]');
-        const modelNavs = [...(dialog?.querySelectorAll('nav button,nav [role="button"]') || [])].filter((node) => /^(模型|models?)$/i.test(String(node.innerText || '').trim()));
-        for (const modelNav of modelNavs) { modelNav.click(); await new Promise((resolve) => setTimeout(resolve, 250)); if (document.querySelector('[data-taskhive-model-settings="true"]')) break; }
-        const modelSettingsVisible = dialogReady && Boolean(document.querySelector('[data-taskhive-model-settings="true"]'));
-        const settingsText = String(dialog?.innerText || '').slice(0, 2000);
-        let localUiRoundTrip = false;
-        let hiddenNativeLocalModels = [];
-        let restoredNativeLocalModels = [];
-        let hiddenNativeLocalProbe = null;
-        let restoredNativeLocalProbe = null;
-        await wait(() => Boolean(document.querySelector('input[aria-label="qwen2.5-coder 在输入框显示"]')));
-        const localCheckbox = document.querySelector('input[aria-label="qwen2.5-coder 在输入框显示"]');
-        if (localCheckbox?.checked === true) {
-          localCheckbox.click();
-          await wait(() => localCheckbox.checked === false);
-          await new Promise((resolve) => setTimeout(resolve, 400));
-          const close = [...(dialog?.querySelectorAll('button') || [])].find((node) => /^(关闭设置|关闭|close settings|close)$/i.test(String(node.innerText || node.getAttribute('aria-label') || node.getAttribute('title') || '').trim()));
-          close?.click();
-          await wait(() => !document.querySelector('[role="dialog"],[aria-modal="true"]'));
-          await new Promise((resolve) => setTimeout(resolve, 250));
-          hiddenNativeLocalProbe = await readNativeModels();
-          hiddenNativeLocalModels = hiddenNativeLocalProbe.nativeLocalModels;
-          const settingsTrigger = [...document.querySelectorAll('button,[role="button"]')].find((node) => /^(设置|settings)$/i.test(String(node.innerText || node.getAttribute('aria-label') || '').trim()));
-          settingsTrigger?.click();
-          await wait(() => Boolean(document.querySelector('[role="dialog"],[aria-modal="true"]')));
-          const restoredDialog = document.querySelector('[role="dialog"],[aria-modal="true"]');
-          const restoredNavs = [...(restoredDialog?.querySelectorAll('nav button,nav [role="button"]') || [])].filter((node) => /^(模型|models?)$/i.test(String(node.innerText || '').trim()));
-          for (const modelNav of restoredNavs) { modelNav.click(); await new Promise((resolve) => setTimeout(resolve, 250)); if (document.querySelector('input[aria-label="qwen2.5-coder 在输入框显示"]')) break; }
-          const restoredCheckbox = document.querySelector('input[aria-label="qwen2.5-coder 在输入框显示"]');
-          restoredCheckbox?.click();
-          await wait(() => restoredCheckbox?.checked === true);
-          await new Promise((resolve) => setTimeout(resolve, 400));
-          const restoredClose = [...(restoredDialog?.querySelectorAll('button') || [])].find((node) => /^(关闭设置|关闭|close settings|close)$/i.test(String(node.innerText || node.getAttribute('aria-label') || node.getAttribute('title') || '').trim()));
-          restoredClose?.click();
-          await wait(() => !document.querySelector('[role="dialog"],[aria-modal="true"]'));
-          await new Promise((resolve) => setTimeout(resolve, 250));
-          restoredNativeLocalProbe = await readNativeModels();
-          restoredNativeLocalModels = restoredNativeLocalProbe.nativeLocalModels;
-          localUiRoundTrip = !hiddenNativeLocalModels.includes('qwen2.5-coder') && restoredNativeLocalModels.includes('qwen2.5-coder');
-        }
-        const options = (verifiedCatalog.providers || []).flatMap((provider) => (provider.models || []).map((modelId) => ({ providerId: provider.id, modelId, state: provider.state })));
-        // 用户的删除要求（2026-10）：ModLens 已删除，nonWebVision（要求每个非网页
-        // provider 都"视觉已就绪"）不再可能成立。改成**反向**断言：除了明确声明不接管
-        // 视觉的网页 provider 之外，没有任何 provider 再声称自己具备图片输入，也没有
-        // 任何 provider 挂着 vision-via-modlens 这类已删除的能力标记。
-        const visionChannelRemoved = (verifiedCatalog.providers || []).filter((provider) => !['web-ai', 'video-local'].includes(provider.id)).every((provider) => provider.vision?.state === 'unsupported' && !(provider.capabilities || []).some((capability) => /^vision[-.]/.test(String(capability))) && !(provider.inputModalities || []).includes('image'));
-        const webVisionBoundary = verifiedCatalog.providers.find((provider) => provider.id === 'web-ai')?.vision?.state === 'unsupported';
-        return { visible: modelSettingsVisible, options, defaultRoute: verifiedCatalog.defaultRoute, firstCatalogOpenMs, expected, settingsText, pickerText: initialNative.pickerText.slice(-5000), nativeModelPicker: initialNative.modelTrigger, nativeModelPane: initialNative.modelRow, nativeWebModels: initialNative.nativeWebModels, nativeLocalModels: initialNative.nativeLocalModels, nativeGptModels: initialNative.nativeGptModels, nativeClaudeModels: initialNative.nativeClaudeModels, hiddenNativeWebModels: hiddenNative.nativeWebModels, restoredNativeWebModels: restoredNative.nativeWebModels, hiddenNativeLocalModels, restoredNativeLocalModels, hiddenNativeLocalProbe, restoredNativeLocalProbe, nativeVisibilityRoundTrip, localUiRoundTrip, separateWebSelector: Boolean(document.querySelector('[data-taskhive-web-model="true"]')), customRoundTrip, visionChannelRemoved, webVisionBoundary, hasCodex6: options.some((item) => item.providerId === 'codex-cli' && item.modelId === 'gpt-6-astra'), hasCodex55: options.some((item) => item.providerId === 'codex-cli' && item.modelId === 'gpt-5.5'), hasClaudeReady: options.some((item) => item.providerId === 'claude-code' && item.modelId === 'sonnet' && item.state === 'ready'), hasWebAiReady: options.some((item) => item.providerId === 'web-ai' && item.modelId === 'claude-web' && item.state === 'ready') };
-      })()`, true);
-      // The Codex model count is NOT pinned: `visibility` is user-editable, so
-      // the composer legitimately shows 2 models on a default install and 5 once
-      // the user reveals the unverified gpt-5.6-* routes. Assert the route the
-      // build guarantees (GPT-6 Astra + GPT-5.5 appear) and that the count
-      // matches the catalog the app itself reports, so a refresh regression is
-      // still caught.
-      // Compare the native picker against the catalog the app itself reported:
-      // the invariant is "the picker lists exactly the visible models". Any fixed
-      // number would be wrong for some legitimate user configuration.
-      const expected = result.expected || { gpt: 0, web: 0, local: 0 };
-      const visibleClaudeCount = expected.claude;
-      const visibleCodexCount = expected.gpt;
-      const visibleWebCount = expected.web;
-      const visibleLocalCount = expected.local;
-      fs.writeFileSync(path.join(root, 'logs', 'model-smoke.json'), JSON.stringify({ ok: result.visible && result.firstCatalogOpenMs <= 1500 && result.nativeModelPicker === true && result.nativeModelPane === true && visibleWebCount >= 1 && result.nativeWebModels?.length === visibleWebCount && result.nativeLocalModels?.length === visibleLocalCount && result.nativeGptModels?.length >= 2 && result.nativeGptModels?.length === visibleCodexCount && result.nativeClaudeModels?.length === visibleClaudeCount && result.nativeVisibilityRoundTrip === true && result.localUiRoundTrip === true && result.separateWebSelector === false && result.customRoundTrip === true && result.visionChannelRemoved === true && result.webVisionBoundary === true && result.hasCodex6 === true && result.hasCodex55 === true && result.hasClaudeReady === true && result.hasWebAiReady === true, visibleCodexCount, visibleWebCount, visibleLocalCount, result, at: new Date().toISOString() }, null, 2), 'utf8');
-      app.quit();
     });
   }
   if (process.argv.includes('--smoke-terminal')) {

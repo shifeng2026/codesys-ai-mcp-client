@@ -100,7 +100,6 @@ for (const gone of ['codesys:fit-window', 'codesys:capture', 'codesys:stream-sou
 }
 assert(!/require\(['"]\.\/modlens['"]\)/.test(main), '主进程不得再 require ./modlens');
 assert(!main.includes('ModLensExecutor'), '主进程不得再实例化 ModLens 执行器');
-assert(main.includes("'modlens-vision'"), 'modlens-vision 必须留在 RETIRED_CATALOG_PROVIDER_IDS 里（清掉已持久化的目录项）');
 assert(isRegistered(main, 'codesys:list-windows'), '窗口枚举通道必须保留');
 for (const kept of ['codesys:native-host-attach', 'codesys:native-host-move', 'codesys:native-host-detach', 'codesys:preferred-window', 'codesys:native-host-status']) {
   assert(isRegistered(main, kept), `原生窗口托管通道必须保留：${kept}`);

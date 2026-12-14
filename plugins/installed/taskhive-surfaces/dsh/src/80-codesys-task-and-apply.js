@@ -321,24 +321,8 @@
         ctx.slots.inject('settings.general.item', () => ctx.slots.register({
           name: 'settings.general.item', id: 'taskhive-directories', order: 90
         }, () => h(DirectorySettingsItem)))
-        // T130（2026-10-02）：用户要求删掉独立的「模型启用」，统一到原生「模型」页。
-        // 原生页自身就是一个 `settings.section`（`@deepseek-ai/dsh-client-ui-settings-models`），
-        // 且**没有**给外部留扩展插槽，所以这里优先尝试把 `ModelCatalogSection` 注入原生面板
-        // （实现见 shard 82 `installNativeModelMerge`）；注入成功就**不再注册独立标签**。
-        // 注入失败（宿主未暴露 react-dom/client，或找不到原生面板）时保留原标签兜底 ——
-        // 这是刻意的：宁可有第二个入口，也不能让用户失去配置模型的能力。
-        //
-        // 历史备注保留：清单 T049 曾记录「原生 models 页一个提供方都不列」，并据此删过本 section；
-        // 2026-10-02 用 CDP 复测该结论**已过期**（原生页现在列出 deepseek，带编辑/删除 +
-        // 「添加模型提供商」），所以改为"能并则并、并不了才留兜底"。
-        if (!installNativeModelMerge()) {
-          ctx.slots.inject('settings.section', () => ctx.slots.register({
-            // Labelled "模型启用" rather than "模型" so it cannot be confused with
-            // DSH's own `settings.section#models`. Only the id stays stable —
-            // it is what other code and the probes address.
-            name: 'settings.section', id: 'taskhive-model-catalog', order: 19, label: '模型启用'
-          }, () => h(ModelCatalogSection)))
-        }
+        // 模型接入已收敛到 DSH 原生「模型」页：provider、API Key、默认模型都在那一页配置。
+        // TaskHive 不再注册自己的「模型启用」section，也不注入自建模型目录组件。
         // T164/T173→T174：CODESYS AI 对话的**数据桥**（绑定**主页当前会话**；实现在 shard 78）。
         // T174 起 shard 78 **不再渲染任何 UI** —— 对话框界面由外壳的 CODESYS 面板自己渲染
         // （`app/renderer/renderer.js` 的右侧抽屉），这里注册的只是 `snapshot()` / `prompt(text)`
@@ -350,12 +334,10 @@
         ctx.slots.inject('settings.plugins.tab', () => ctx.slots.register({
           name: 'settings.plugins.tab', id: 'taskhive-plugin-inventory', order: 90, label: '本地插件'
         }, () => h(PluginInventoryTab)))
-        // T120（2026-10-02）：这里曾再注册一个 `sidebar.footer.action`，用
-        // LeftSurfaceActions 在侧栏底部重画一份 CODESYS / 浏览器 / 知识库。
-        // 那和上面 `sidebar.panellist` 注册进原生侧栏的入口是**同一个功能的第二份入口**，
-        // 也就是用户看到的"重复插件入口 / 唯一原生侧栏没做完"。
-        // 现在只保留原生侧栏注册；LeftSurfaceActions 保留定义但不再挂载，
-        // 以免 Shard 顺序和 `surfaceIcon` 依赖被牵动。
+        // T120（2026-10-02）：这里曾再注册一个 `sidebar.footer.action`，在侧栏底部
+        // 重画一份 CODESYS / 浏览器 / 知识库。那和上面 `sidebar.panellist` 注册进原生
+        // 侧栏的入口是**同一个功能的第二份入口**，也就是用户看到的"重复插件入口"。
+        // 现在只保留原生侧栏注册。
       }
       const workspaces = readOptionalService('workspaces')
       const sessions = readOptionalService('sessions')
@@ -507,6 +489,44 @@
       const removeNativeNavigationBridge = installNativeNavigationBridge()
       const removeCodesysTaskBridge = installCodesysTaskBridge(ctx)
       const removeWebLoginCardBridge = installWebLoginCardBridge()
+      // Slash-menu skill: ask the current conversation model to summarize this
+      // conversation and save one review candidate through the host knowledge tool.
+      const commandUi = readOptionalService('commandUi')
+      if (commandUi && typeof commandUi.register === 'function') {
+        const capturePrompt = [
+          '请把当前对话总结成一张知识卡片，并立即调用 taskhive_knowledge_capture 保存。',
+          '要求：',
+          '1. title 简洁、可检索，不超过 80 字；',
+          '2. summary 只保留结论、关键步骤、约束和可复用经验，不要只复述过程；',
+          '3. tags 用 2–5 个短标签；',
+          '4. 调用工具后只回复卡片标题和「已进入待审核」，不要声称已经审核通过。',
+        ].join('\n')
+        const disposeCommand = commandUi.register({
+          name: 'knowledge',
+          label: () => '知识沉淀',
+          description: () => '把当前对话总结并保存为知识库候选卡片',
+          icon: function KnowledgeCaptureIcon() { return surfaceIcon('knowledge') },
+          available: () => true,
+          ui: {
+            kind: 'action',
+            run: () => {
+              const bridge = window.__TASKHIVE_CODESYS_AI_BRIDGE__
+              if (!bridge || typeof bridge.prompt !== 'function') {
+                try { window.__TASKHIVE_CODESYS_AI_STATUS__ = { stage: 'knowledge-skill.no-bridge', extra: '', at: new Date().toISOString() } } catch { /* 忽略 */ }
+                return
+              }
+              void bridge.prompt(capturePrompt).then((result) => {
+                if (result && result.ok === false) {
+                  try { window.__TASKHIVE_CODESYS_AI_STATUS__ = { stage: 'knowledge-skill.prompt-rejected', extra: String(result.reason || result.detail || ''), at: new Date().toISOString() } } catch { /* 忽略 */ }
+                }
+              }).catch((error) => {
+                try { window.__TASKHIVE_CODESYS_AI_STATUS__ = { stage: 'knowledge-skill.prompt-threw', extra: String(error?.message || error), at: new Date().toISOString() } } catch { /* 忽略 */ }
+              })
+            },
+          },
+        })
+        if (typeof disposeCommand === 'function') disposers.push(disposeCommand)
+      }
       void ensureHarnessWorkspace()
       if (typeof ctx.effect === 'function') {
         ctx.effect(() => () => {
@@ -534,7 +554,7 @@
     }
 
     module.exports.apply = apply
-      module.exports.inject = ['layout', 'workspaces', 'sessions', 'uiWorkspace', 'slots', 'sidebarRight', 'sidebarRightTabs']
+      module.exports.inject = ['layout', 'workspaces', 'sessions', 'uiWorkspace', 'slots', 'sidebarRight', 'sidebarRightTabs', 'commandUi']
     return module.exports
   },
 })

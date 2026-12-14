@@ -101,15 +101,12 @@ const context = {
   CodesysWorkbenchBoundary: noop,
   SessionRecordsPanel: noop,
   DirectorySettingsItem: noop,
-  ModelCatalogSection: noop,
   PluginInventoryTab: noop,
-  LeftSurfaceActions: noop,
   installWorkspaceGeometryBridge: () => noop,
   installNativeNavigationBridge: () => noop,
   installCodesysTaskBridge: () => noop,
   installWebLoginCardBridge: () => noop,
   // shard 80 会调用 79-* 的模型并入；单独加载时它不在作用域里，必须给桩（true = 并入成功）。
-  installNativeModelMerge: () => true,
   // shard 78 读服务用的旧写法（新写法是 ctx.get，见下）。
   getOptionalService: (target, name) => (target ? target[name] : null),
   ensureRightSidebarOpen: () => true,

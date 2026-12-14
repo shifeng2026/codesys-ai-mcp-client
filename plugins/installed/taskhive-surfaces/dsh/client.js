@@ -43,14 +43,13 @@ window.__ModuleLoader__.load({
       } catch { /* the bridge is unavailable in a plain browser preview */ }
       return taskhiveBrandIcon
     }
-    const configuredSurfaces = new Set((params.get('taskhiveEnabledSurfaces') || 'codesys,web-ai,knowledge,settings').split(',').filter(Boolean))
+    const configuredSurfaces = new Set((params.get('taskhiveEnabledSurfaces') || 'codesys,knowledge,settings').split(',').filter(Boolean))
     const fallbackDescriptors = [
       // Keep these aligned with plugins/catalog.json. Alpha.2 strips the host
       // query after authentication, so a first launch may need this fallback.
       // T102/T104：名字要和 plugins/catalog.json 一致 —— 这里漏改过一次，
       // 结果是"宿主参数被剥离的首启动"仍然显示旧名字。
       { id: 'codesys', pluginId: 'codesys-monitor', title: 'CODESYS', placement: 'left', kind: 'surface', visible: true },
-      { id: 'web-ai', pluginId: 'web-ai', title: '浏览器', placement: 'left', kind: 'surface', visible: true },
       { id: 'knowledge', pluginId: 'knowledge-base', title: '知识库', placement: 'left', kind: 'surface', visible: true },
     ]
     let descriptors = fallbackDescriptors
@@ -833,6 +832,44 @@ window.__ModuleLoader__.load({
       }
       return out
     }
+    // 数组元素（声明里 `arr : ARRAY[...] OF <scalar>`）也要能读值：实现区里出现的
+    // `arr[168]` 这类常量下标就是用户真正想看的“寄存器值”。只扫描实现区/声明区里
+    // 实际出现的下标，不枚举整个数组 —— 否则一个 200 元素数组会把在线命令队列占满。
+    // 下标只认十进制整数；`arr[i]` 这种运行期下标无法静态构造表达式，跳过。
+    const CODESYS_MONITOR_ARRAY_DECL = /^([A-Za-z_][A-Za-z0-9_]*)\s*(?:AT\s+%[A-Za-z0-9.*]+\s*)?:\s*ARRAY\s*\[[^\]]*\]\s*OF\s+([A-Za-z_][A-Za-z0-9_.]*)/i
+    function codesysMonitorArrayExpressions(declaration, implementation, extraDeclarations = []) {
+      const arrays = new Map()
+      const collect = (text) => {
+        for (const line of String(text || '').split('\n')) {
+          const cleaned = String(line).replace(/\(\*.*?\*\)/g, ' ').trim()
+          const match = cleaned.match(CODESYS_MONITOR_ARRAY_DECL)
+          if (match && !arrays.has(match[1].toLowerCase())) arrays.set(match[1].toLowerCase(), match[1])
+        }
+      }
+      // 数组可能在别的对象里（最常见：GVL 里声明、POU 实现区里使用）。
+      collect(declaration)
+      for (const item of Array.isArray(extraDeclarations) ? extraDeclarations : []) collect(item)
+      if (!arrays.size) return []
+      const out = []
+      const seen = new Set()
+      const scan = (text) => {
+        const source = String(text || '')
+        const regex = /([A-Za-z_][A-Za-z0-9_]*)\s*\[\s*(\d+)\s*\]/g
+        let match = regex.exec(source)
+        while (match && out.length < 80) {
+          const name = arrays.get(match[1].toLowerCase())
+          if (name) {
+            const expression = `${name}[${match[2]}]`
+            const key = expression.toLowerCase()
+            if (!seen.has(key)) { seen.add(key); out.push(expression) }
+          }
+          match = regex.exec(source)
+        }
+      }
+      scan(declaration)
+      scan(implementation)
+      return out
+    }
     // ── 稳定槽（在线值就地显示的**版面**下限，与值本身无关）────────────────────────
     //
     // 用户报障原文：「现在在线值看不出来，应该和原生ide一样有背景色，而且在线值是不是刷新
@@ -943,7 +980,7 @@ window.__ModuleLoader__.load({
     //   · 面板真的读到过这个成员就显示这个成员的值（`fbMove6DOF.Done TRUE`），读不到就 `—`；
     //   · 老规矩保留：`x` 不命中 `struct.x`（整条 `struct.x` 才是一个 token），注释里的名字
     //     先被抹成空格，所以注释里的路径不是变量。
-    const CODESYS_INLINE_IDENTIFIER = /[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*/g
+    const CODESYS_INLINE_IDENTIFIER = /[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*(?:\[\d+\])?/g
     function codesysInlineValueSegments(line, resolve) {
       const text = String(line ?? '')
       if (!text || typeof resolve !== 'function') return [{ text }]
@@ -1909,10 +1946,7 @@ window.__ModuleLoader__.load({
       // 目标回填进 ready.targetSource（见 openOnlineSession），所以「已绑定」不会
       // 因为进程空闲退出就凭空消失。
       const [onlineTargetSourceState, setOnlineTargetSource] = React.useState('')
-      const [targetDraft, setTargetDraft] = React.useState({ gatewayName: '', gatewayGuid: '', address: '', ipAddress: '', port: '' })
-      // IP 直连的输入框现在长在「扫描设备」面板里（不需要先扫描，填完直接用）。
-      // 目标面板那边只剩"网关 + 节点地址"，不再有寻址方式开关 —— 两处入口会互相打架。
-      const [ipDraft, setIpDraft] = React.useState({ ipAddress: '', port: '' })
+      const [targetDraft, setTargetDraft] = React.useState({ gatewayName: '', gatewayGuid: '', address: '' })
       const [targetBusy, setTargetBusy] = React.useState(false)
       // CODESYS' own "scan network": the gateway discovers controllers and we list
       // them, so the operator picks a real device instead of typing an address.
@@ -2019,6 +2053,67 @@ window.__ModuleLoader__.load({
       const inlineLineCacheRef = React.useRef(new Map())
       const lastUserActivityRef = React.useRef(0)
       const rootRef = React.useRef(null)
+      // 顶栏动作条：宽度不足 710px 时，按“靠前的按钮优先显示文字”的原则逐键展开，
+      // 而不是全部退成图标后留下整片空白（用户本轮报障）。测量在布局阶段完成，
+      // 不 setState，不增加渲染循环。
+      const projectActionsRef = React.useRef(null)
+      const actionLabelExpansionKeyRef = React.useRef('')
+      const applyActionLabelExpansion = React.useCallback(() => {
+        const bar = projectActionsRef.current
+        if (!bar) return
+        const buttons = Array.from(bar.querySelectorAll('.taskhive-codesys-action'))
+        if (!buttons.length) return
+        // 在线值每 1.5 秒会让整个组件重渲染一次；这里先做零布局读取的指纹判断，
+        // 宽度/按钮文案都没变就直接返回，避免每帧强制样式重算。
+        const expansionKey = `${bar.clientWidth}|${buttons.length}|${buttons.map((button) => String(button.querySelector('.taskhive-codesys-action-label')?.textContent || '')).join(',')}`
+        if (actionLabelExpansionKeyRef.current === expansionKey) return
+        actionLabelExpansionKeyRef.current = expansionKey
+        for (const button of buttons) button.classList.remove('is-label-expanded')
+        const barStyle = window.getComputedStyle(bar)
+        const gap = Number.parseFloat(barStyle.columnGap || barStyle.gap) || 4
+        const available = Math.max(0, bar.clientWidth - 2)
+        const ICON_ONLY_WIDTH = 26
+        const base = buttons.length * ICON_ONLY_WIDTH + Math.max(0, buttons.length - 1) * gap
+        if (available <= base) return
+        const canvas = document.createElement('canvas')
+        const context = canvas.getContext('2d')
+        if (!context) return
+        const sampleLabel = buttons[0].querySelector('.taskhive-codesys-action-label') || buttons[0]
+        const labelStyle = window.getComputedStyle(sampleLabel)
+        context.font = labelStyle.font || `${labelStyle.fontWeight} ${labelStyle.fontSize} ${labelStyle.fontFamily}`
+        let used = 0
+        let limit = 0
+        for (const button of buttons) {
+          const label = button.querySelector('.taskhive-codesys-action-label')
+          if (!label) { limit += 1; continue }
+          const textWidth = Math.ceil(context.measureText(String(label.textContent || '')).width)
+          const expandedWidth = Math.max(ICON_ONLY_WIDTH, textWidth + 14)
+          const extra = expandedWidth - ICON_ONLY_WIDTH
+          if (used + extra + 4 > available - base) break
+          used += extra
+          limit += 1
+        }
+        buttons.forEach((button, index) => { button.classList.toggle('is-label-expanded', index < limit) })
+      }, [])
+      React.useLayoutEffect(() => { applyActionLabelExpansion() })
+      React.useEffect(() => {
+        const bar = projectActionsRef.current
+        if (!bar || typeof ResizeObserver === 'undefined') return undefined
+        let frame = 0
+        const schedule = () => {
+          if (frame) return
+          frame = window.requestAnimationFrame(() => { frame = 0; applyActionLabelExpansion() })
+        }
+        const observer = new ResizeObserver(schedule)
+        observer.observe(bar)
+        if (bar.parentElement) observer.observe(bar.parentElement)
+        window.addEventListener('resize', schedule)
+        return () => {
+          if (frame) window.cancelAnimationFrame(frame)
+          observer.disconnect()
+          window.removeEventListener('resize', schedule)
+        }
+      }, [applyActionLabelExpansion])
       const objectsRef = React.useRef([])
       const sessionIdRef = React.useRef('')
       const jobIdRef = React.useRef('')
@@ -2238,6 +2333,60 @@ window.__ModuleLoader__.load({
       }
       const applyAgentProposalRef = React.useRef(null)
       applyAgentProposalRef.current = applyAgentProposal
+
+      // ── AI 请求的 PLC 在线动作：人工确认后复用既有执行路径 ──────────────────────
+      // 服务端工具只排队；这里领到请求后**先弹人工确认**，确认通过后再调用与按钮
+      // 完全相同的 runOnline / runDangerousOnline（arm、preflight、确认词、审计都
+      // 在原路径里）。不新增执行器、不新增授权中心、不自动执行。
+      const runOnlineRef = React.useRef(null)
+      const runDangerousOnlineRef = React.useRef(null)
+      const appliedOnlineActionIdsRef = React.useRef(new Set())
+      const ONLINE_ACTION_DANGER_COPY = {
+        'online-reset': {
+          capability: 'reset',
+          title: '复位设备（危险 · AI 请求）',
+          lines: [
+            '复位会重启控制器上的应用；冷复位（Cold）会清空保持变量，原始复位（Original）会恢复初值。',
+            '如果设备正在运行、或机械停在受力位置，复位可能造成意外动作。',
+          ],
+          confirmLabel: '复位',
+          phrase: CODESYS_HARD_GATE_PHRASE.reset,
+        },
+        'online-write': {
+          capability: 'write-variable',
+          title: '在线写变量（危险 · AI 请求）',
+          lines: [
+            '逐条填写「表达式 = 目标值」。写完之后**不会**保持不变——程序下一周期会用自己的值覆盖它。',
+            '如果写的是设定点/使能/命令字，机械可能立刻动作。',
+          ],
+          confirmLabel: '写入',
+          phrase: CODESYS_HARD_GATE_PHRASE['write-variable'],
+        },
+        'online-force': {
+          capability: 'force',
+          title: '强制变量（Force · 最危险 · AI 请求）',
+          lines: [
+            '强制会**覆盖程序输出**：即使程序把输出算成 FALSE，强制 TRUE 就是 TRUE。',
+            '这是最容易撞机的一项。用完请立刻点「取消强制」，不要把它留在设备上过夜。',
+          ],
+          confirmLabel: '强制',
+          phrase: CODESYS_HARD_GATE_PHRASE.force,
+        },
+      }
+      const reportOnlineActionResult = async (activeSession, requestId, action, outcome = {}) => {
+        if (!activeSession || !requestId) return
+        try {
+          await codesysWorkbenchApi('online-action-result', {
+            sessionId: activeSession,
+            requestId,
+            action,
+            status: String(outcome.status || (outcome.ok === true ? 'executed' : 'failed')),
+            ok: outcome.ok === true,
+            result: outcome.value && typeof outcome.value === 'object' ? outcome.value : null,
+            error: outcome.error ? String(outcome.error?.message || outcome.error).slice(0, 2000) : '',
+          })
+        } catch { /* the host may be restarting; the AI poll reports the request as unknown then */ }
+      }
       const claimPendingProposal = async (options = {}) => {
         const activeSession = sessionIdRef.current
         if (!activeSession) return
@@ -2287,6 +2436,74 @@ window.__ModuleLoader__.load({
             setStatus('已切换工程，此前的提案不再适用；如需继续请让 AI 重新生成')
           } else if (unboundProposals > 0) {
             setStatus('工作台还没有绑定工程，此前的提案不再适用；如需继续请让 AI 重新生成')
+          }
+          // AI 请求的在线动作：与提案共用同一条领取节拍，但必须先过人工确认。
+          // 确认后走 runOnline / runDangerousOnline（与按钮同一条执行路径）。
+          const onlineActions = Array.isArray(value?.onlineActions) ? value.onlineActions : []
+          for (const request of onlineActions) {
+            const requestId = String(request?.requestId || '')
+            const action = String(request?.action || '')
+            if (!requestId || !action) continue
+            if (appliedOnlineActionIdsRef.current.has(requestId)) continue
+            appliedOnlineActionIdsRef.current.add(requestId)
+            const createdMs = Date.parse(String(request?.createdAt || ''))
+            if (Number.isFinite(createdMs) && Date.now() - createdMs > 5 * 60 * 1000) {
+              void reportOnlineActionResult(activeSession, requestId, action, { status: 'expired', ok: false, error: '请求已过期（超过 5 分钟未确认）' })
+              continue
+            }
+            if (!jobIdRef.current) {
+              void reportOnlineActionResult(activeSession, requestId, action, { status: 'rejected', ok: false, error: '工作台还没有绑定工程' })
+              setStatus('AI 请求的在线动作被拒绝：工作台还没有绑定工程。')
+              continue
+            }
+            const label = String(request?.label || action)
+            const reason = String(request?.reason || '').trim()
+            // 用插件自己的对话框（T094 口径：不许原生 alert/confirm）。
+            const message = `${reason ? `原因：${reason}\n\n` : ''}确认后立即执行；选择「拒绝」则拒绝该请求。`
+            let approved = false
+            try {
+              approved = await showTaskHiveDialog({
+                title: `AI 请求执行 PLC 在线动作：${label}`,
+                message,
+                confirm: true,
+                acceptLabel: '执行',
+                cancelLabel: '拒绝',
+                danger: true,
+              }) === true
+            } catch { approved = false }
+            if (!approved) {
+              void reportOnlineActionResult(activeSession, requestId, action, { status: 'rejected', ok: false, error: '用户在工作台拒绝了该请求' })
+              setStatus(`已拒绝 AI 请求的在线动作：${label}`)
+              continue
+            }
+            const onOutcome = (outcome) => { void reportOnlineActionResult(activeSession, requestId, action, outcome) }
+            const danger = ONLINE_ACTION_DANGER_COPY[action]
+            const executor = danger ? runDangerousOnlineRef.current : runOnlineRef.current
+            if (typeof executor !== 'function') {
+              void reportOnlineActionResult(activeSession, requestId, action, { ok: false, status: 'failed', error: '工作台在线执行器尚未就绪，请重新请求' })
+              continue
+            }
+            if (danger) {
+              // 写值 / 复位 / Force：仍然由现有危险弹窗收逐字确认词与参数（人输入）。
+              runDangerousOnlineRef.current?.(action, danger.capability, {
+                title: danger.title,
+                lines: [...danger.lines, `AI 请求原因：${reason || '（未说明）'}`],
+                confirmLabel: danger.confirmLabel,
+                phrase: danger.phrase,
+              }, {
+                assignments: Array.isArray(request?.input?.assignments) ? request.input.assignments : null,
+                resetOption: request?.input?.resetOption,
+                forceKill: request?.input?.forceKill,
+                onOutcome,
+              })
+            } else {
+              runOnlineRef.current?.(action, {
+                assignments: Array.isArray(request?.input?.assignments) ? request.input.assignments : undefined,
+                resetOption: request?.input?.resetOption,
+                forceKill: request?.input?.forceKill,
+                onOutcome,
+              })
+            }
           }
         } finally {
           claimInFlightRef.current = false
@@ -2857,7 +3074,10 @@ window.__ModuleLoader__.load({
       const recordCapabilityBuild = (value) => {
         capabilityBuildRef.current = { ...(capabilityBuildRef.current || {}), ...value, scope: 'build', updatedAt: new Date().toISOString() }
       }
-      const runCompile = async (mode = 'build') => {
+      // 默认走**全量重建**（用户裁决：写盘后验证 / 下载前放行必须可解析、可复现）。
+      // 增量 build 只保留给 Shift+点击做快速语法自检：它在"工程已打开且已编译"时
+      // 可能零输出（CODESYS 不打印汇总行），TaskHive 按契约就会显示「未知」。
+      const runCompile = async (mode = 'rebuild') => {
         if (busy || !jobId) return
         const endConflictingWork = beginConflictingWork()
         setBusy(true)
@@ -2943,6 +3163,10 @@ window.__ModuleLoader__.load({
           setCompileReport(report)
           if (report.errorCount > 0 || report.warningCount > 0) setCompileOpen(true)
           setStatus(`已批量写入 ${active.written} 个对象并提交回源工程 · 后台编译完成${durationMs ? `（${(durationMs / 1000).toFixed(1)} 秒）` : ''} · Build ${compileCountText(report)} · 可使用恢复基线回滚`)
+          // 后台编译"完成"却没有可解析的汇总（Build 未知）⇒ 同样不能当成结论：自动补一次全量 rebuild。
+          if (report.errorCount === null || report.errorCount === undefined || report.warningCount === null || report.warningCount === undefined) {
+            setTimeout(() => { void runCompile('rebuild') }, 0)
+          }
           return
         }
         if (state === 'failed') {
@@ -2956,7 +3180,9 @@ window.__ModuleLoader__.load({
           // 引擎丢了这份后台任务（作业被清理、进程重启）⇒ 如实说"拿不到结果"，不假装编译通过。
           stopDeferredBuildWatch()
           recordCapabilityBuild({ state: 'unavailable', mode: 'build', jobId: active.jobId, buildId: active.buildId, written: active.written, error: `拿不到后台编译结果（${state || 'no-status'}）` })
-          setStatus(`已写入 ${active.written} 个对象并提交回源工程，但拿不到后台编译结果（${state || 'no-status'}） · 可点「编译」重来一次，恢复基线仍可用`)
+          setStatus(`已写入 ${active.written} 个对象并提交回源工程，但拿不到后台编译结果（${state || 'no-status'}） · 已自动补一次全量重建 rebuild（结果稍后进编译输出），恢复基线仍可用`)
+          // 拿不到后台编译结果 ≠ 编译通过：写入已落盘，自动补一次全量 rebuild 拿到可解析的结论。
+          setTimeout(() => { void runCompile('rebuild') }, 0)
           return
         }
         // state === 'running'：1 秒后再看一次，且始终只有一个在途请求。
@@ -3226,7 +3452,10 @@ window.__ModuleLoader__.load({
             // 计数口径与编译面板**共用同一处**（`summarizeCompilePayload` + `compileCountLabel`）：
             // 写入这一趟的编译也是编译，同样不许把"已经显示出来的条数"当成总数。
             const report = summarizeCompilePayload(writeResult?.payload, 'build')
-            if (Array.isArray(writeResult?.payload?.messages)) {
+            // 本次回报里到底有没有**编译证据**：不仅是"有没有 messages 字段"，
+            // 空数组也等于没编译（CODESYS 真编译过一定会打印开始/汇总等 Info 行）。
+            const hasCompileEvidence = Array.isArray(writeResult?.payload?.messages) && writeResult.payload.messages.length > 0
+            if (hasCompileEvidence) {
               const messages = codesysCapabilityMessages(report.messages)
               recordCapabilityBuild({ state: 'done', mode: 'build', jobId, buildId: '', written: writtenCount, errorCount: report.errorCount, warningCount: report.warningCount, infoCount: report.infoCount, errorLabel: compileCountLabel(report.errorCount, report, 'error'), warningLabel: compileCountLabel(report.warningCount, report, 'warning'), messages: messages.kept, omitted: messages.omitted, error: '' })
               setCompileReport(report)
@@ -3235,8 +3464,17 @@ window.__ModuleLoader__.load({
               // 连 messages 都没有的回报：计数取自引擎的结构化字段（解析不出就是"未知"，不是 0），
               // 并且**不**伪造一个空的编译面板出来。
               recordCapabilityBuild({ state: 'done', mode: 'build', jobId, buildId: '', written: writtenCount, durationMs: Number(timing.total) || 0, errorCount: report.errorCount, warningCount: report.warningCount, infoCount: report.infoCount, errorLabel: compileCountLabel(report.errorCount, report, 'error'), warningLabel: compileCountLabel(report.warningCount, report, 'warning'), messages: [], omitted: 0, error: '' })
+              // 现场（2026-11-07 实测）：确认写入发的是 `apply-and-build` + `deferBuild:true`，
+              // 但引擎这一版把它落成 `build:false` —— 既没回 `buildId`（后台编译没排上），
+              // 这次回报里也没有 `messages`（压根没编译）。于是"已落盘"成立、"编译结果"不存在，
+              // 界面只能显示「未知」。写入已经成功，不能让「未知」成为结论：延后一拍自动补一次
+              // **全量 rebuild**，结果照旧进编译面板。延后是因为本函数 `finally` 里才
+              // `setBusy(false)`，而 `runCompile` 开头对 busy 会直接返回。
+              setTimeout(() => { void runCompile('rebuild') }, 0)
             }
-            setStatus(`已批量写入 ${writtenCount} 个对象 · 单次 ScriptEngine 完成写入+离线编译${timingText} · Build ${compileCountText(report)} · 项目树已用绿色标记本次写入${treeReady ? '' : ' · 工程树已单独重读'} · 可使用恢复基线回滚`)
+            setStatus(hasCompileEvidence
+              ? `已批量写入 ${writtenCount} 个对象 · 单次 ScriptEngine 完成写入+离线编译${timingText} · Build ${compileCountText(report)} · 项目树已用绿色标记本次写入${treeReady ? '' : ' · 工程树已单独重读'} · 可使用恢复基线回滚`
+              : `已批量写入 ${writtenCount} 个对象 · 已落盘并提交回源工程${timingText} · 写盘后没有可解析的编译结果，已自动触发全量重建 rebuild（结果稍后进编译输出）· 项目树已用绿色标记本次写入${treeReady ? '' : ' · 工程树已单独重读'}`)
           }
           // 展示层（抽屉）：写入成功 ⇒ 收起"上次失败"那件事（空闲时那一行也就整个消失）。
           setWritePhase('idle'); setWriteFailureDetail('')
@@ -3427,20 +3665,17 @@ window.__ModuleLoader__.load({
       // 在线进程重启后会回填到 ready.targetSource —— 所以这里的"已绑定"是持久的，
       // 不是"这次会话里点过一下"。
       const onlineTargetSource = onlineTargetSourceState || String(onlineReady?.targetSource || '')
-      const onlineBound = onlineTargetSource === 'scan' || onlineTargetSource === 'manual' || onlineTargetSource === 'ip'
+      const onlineBound = onlineTargetSource === 'scan' || onlineTargetSource === 'manual'
       const onlineBoundLabel = onlineReady?.boundTargetError
         ? '绑定未生效'
         : (onlineBound ? '已绑定' : '扫描设备')
       const onlineTargetSourceLabel = onlineBound
-        ? (onlineTargetSource === 'ip'
-          ? '已绑定（IP 直连）'
-          : (onlineTargetSource === 'manual' ? '已绑定（本次手动填写）' : '已绑定（本次扫描选择）'))
+        ? (onlineTargetSource === 'manual' ? '已绑定（本次手动填写）' : '已绑定（本次扫描选择）')
         : '工程配置'
       // 来源标注：工程里配置的目标必须写明"取自工程配置"，否则用户分不清"这是工程里
       // 写的那台"和"这是我这一次点着绑的那台"。绑定过时不再重复标注（「扫描设备」按钮
       // 自己就写着"已绑定"，chip 上再写一遍是废话）。
       const onlineTargetSourceNote = onlineBound ? '' : '取自工程配置'
-      const onlineTargetPicked = onlineConnected || Boolean(onlineReady)
       // 目标"读到了吗"：只有真的从工程副本里读出了东西（路由地址 / 设备识别 / 设备名 /
       // 网关）才算。未扫描、未登录时 `ready.target` 就是**工程里配置的目标**，所以这条
       // 让界面在用户还没做任何在线动作前就能显示"登录会作用到哪台设备"。
@@ -3448,9 +3683,15 @@ window.__ModuleLoader__.load({
       const onlineProjectTargetRead = Boolean(onlineReady
         && (onlineAddress || onlineIdentity || onlineScannedName || onlineReady.deviceName || onlineGatewayChoices.length))
       const onlineTargetKnown = onlineBound || onlineProjectTargetRead
-      const onlineTargetSummary = onlineTargetPicked
-        ? `${onlineDeviceLabel}${onlineIpLabel && !/^未(配置|读到)/.test(onlineIpLabel) ? ` · ${onlineIpLabel}` : ''}`
-        : '未读取（点「扫描设备」读取并选择）'
+      // 绑定过的目标在退出登录/进程停止后仍然算“已选定”：不能用 onlineReady 是否
+      // 存在来判断，否则底部会从“已绑定”退回“未获取（点扫描设备）”（用户报障）。
+      const onlineTargetPicked = onlineBound || onlineConnected || Boolean(onlineReady)
+
+      const onlineTargetSummary = onlineBound && !onlineConnected && !onlineReady
+        ? '已绑定（目标详情在下次登录/扫描后显示）'
+        : (onlineTargetPicked
+          ? `${onlineDeviceLabel}${onlineIpLabel && !/^未(配置|读到)/.test(onlineIpLabel) ? ` · ${onlineIpLabel}` : ''}`
+          : '未读取（点「扫描设备」读取并选择）')
       const onlineTargetDetail = [
         `设备：${onlineTargetPicked ? onlineDeviceLabel : '未读取'}`,
         `设备标识：${onlineIdentity || '未读到'}`,
@@ -3534,12 +3775,24 @@ window.__ModuleLoader__.load({
         targetAnnouncedRef.current = key
         setStatus(`在线目标：${onlineTargetSummary} · ${onlineTargetSourceLabel}（登录/下载都会作用到它；要更换请点「扫描设备」）`)
       }, [onlineBound, onlineTargetSource, onlineTargetSourceLabel, onlineTargetSummary])
+      const onlineStatusFailuresRef = React.useRef(0)
       const refreshOnline = async () => {
         try {
-          const value = await window.taskhive?.codesysOnlineStatus?.()
-          if (value) setOnlineState(value)
+          const value = await window.taskhive?.codesysOnlineStatus?.({ projectPath: sourcePath })
+          if (!value) { onlineStatusFailuresRef.current += 1; return null }
+          // 单次状态探测失败（引擎/worker 繁忙、命令队列竞争）不等于掉线：
+          // 保持上一次的真实状态，连续失败 3 次才显示为不可用。否则工作台会
+          // 在"掉线 → 下一次 8 秒轮询又连回来"之间反复闪（用户报障的正是这个）。
+          if (value.ok === false) {
+            onlineStatusFailuresRef.current += 1
+            if (onlineStatusFailuresRef.current >= 3) setOnlineState(value)
+            return value
+          }
+          onlineStatusFailuresRef.current = 0
+          setOnlineState(value)
           return value
         } catch {
+          onlineStatusFailuresRef.current += 1
           return null
         }
       }
@@ -3551,7 +3804,6 @@ window.__ModuleLoader__.load({
         'online-login': '正在连接 PLC（首次会启动常驻在线进程，约 20–40 秒）',
         'online-logout': '正在断开 PLC',
         'online-download': '正在下载到 PLC（会停止设备上运行的应用，可能持续数分钟）',
-        'online-change': '正在执行在线修改（不中断运行改代码；失败会自动改为完整下载）',
         'online-start': '正在启动应用（机械可能立即动作）',
         'online-stop': '正在停止应用',
         'online-reset': '正在复位设备',
@@ -3560,14 +3812,17 @@ window.__ModuleLoader__.load({
         'online-unforce': '正在取消全部强制',
       }
       const runOnline = async (action, options = {}) => {
-        if (onlineBusy || !jobId) return
+        const onOutcome = typeof options?.onOutcome === 'function' ? options.onOutcome : null
+        if (onlineBusy || !jobId) {
+          onOutcome?.({ ok: false, error: new Error('另一个在线动作正在执行，或工作台还没有绑定工程') })
+          return
+        }
         setOnlineBusy(true)
         onlineBusyRef.current = true
         const ONLINE_PENDING_LABEL = {
           'online-login': '正在连接 PLC…（首次会启动常驻在线进程，约 20–40 秒）',
           'online-logout': '正在断开 PLC…',
           'online-download': '正在下载到 PLC…（会停止设备上运行的应用，可能持续数分钟）',
-          'online-change': '正在执行在线修改…（不中断运行改代码；失败会自动改为完整下载）',
           'online-start': '正在启动应用…（机械可能立即动作）',
           'online-stop': '正在停止应用…',
           'online-reset': '正在复位设备…',
@@ -3586,7 +3841,7 @@ window.__ModuleLoader__.load({
             await window.taskhive?.armCodesysOnline?.({
               projectPath: sourcePath,
               windowId: activeProject?.windowId || '',
-              capabilities: ['login', 'logout', 'download', 'online-change', 'write-variable', 'start', 'stop', 'reset', 'force'],
+              capabilities: ['login', 'logout', 'download', 'write-variable', 'start', 'stop', 'reset', 'force'],
             })
             current = await refreshOnline()
           }
@@ -3596,7 +3851,7 @@ window.__ModuleLoader__.load({
             windowId: activeProject?.windowId || '',
             connected: current?.state?.connected === true,
             loggedIn: current?.state?.isLoggedIn === true,
-            // 'keep'（只登录、不传输）与 'transfer'（下载 / 在线修改建立的登录）在
+            // 'keep'（只登录、不传输）与 'transfer'（下载建立的登录）在
             // 应用层动作上待遇不同，见 codesys-online-authorization.js。
             loginMode: current?.state?.loginMode || '',
             assignments: Array.isArray(options.assignments) ? options.assignments : undefined,
@@ -3617,7 +3872,7 @@ window.__ModuleLoader__.load({
             const loginPayload = value?.payload || {}
             const appLoggedIn = loginPayload.isLoggedIn === true || after?.state?.isLoggedIn === true
             if (appLoggedIn) {
-              setStatus(`已登录 PLC · ${after?.ready?.deviceName || '设备'} · 应用状态 ${stateText}（只登录、不传输；在线变量已开启，随登录自动显示：切到某个 POU，声明区/实现区里每个变量后面就是它此刻的当前值。启动/停止/复位/写变量/Force 仍需先「下载」）`)
+              setStatus(`已登录 PLC · ${after?.ready?.deviceName || '设备'} · 应用状态 ${stateText}（只登录、不传输；在线变量已开启，切到一个 POU 即可看到每个变量的当前值。启停/复位/写变量/Force 登录后即可操作；设备程序版本是否与当前工程一致见底部提示）`)
             } else {
               const reason = loginPayload.applicationLoginError
                 ? codesysOnlineErrorMessage(loginPayload.applicationLoginError)
@@ -3628,8 +3883,6 @@ window.__ModuleLoader__.load({
             setStatus('已断开 PLC，在线会话与授权已结束。')
           } else if (action === 'online-download') {
             setStatus(`下载完成 · 目标 ${value?.target?.deviceName || '设备'} · 应用状态 ${stateText} · 登录状态 ${after?.state?.isLoggedIn ? '已登录' : '未登录'}`)
-          } else if (action === 'online-change') {
-            setStatus(`在线修改完成 · 应用状态 ${stateText}`)
           } else if (action === 'online-start') {
             setStatus(`已启动应用 · ${
               value?.before || '?'} → ${value?.after || stateText}`)
@@ -3646,7 +3899,10 @@ window.__ModuleLoader__.load({
           } else {
             setStatus('在线动作已完成。')
           }
+          // AI 请求通道在这里拿到真实结果（按钮调用没有传 onOutcome，因此零影响）。
+          onOutcome?.({ ok: true, value, after })
         } catch (error) {
+          onOutcome?.({ ok: false, error })
           setStatus(`在线动作失败：${codesysOnlineErrorMessage(error)}`)
           await refreshOnline()
         } finally {
@@ -3657,44 +3913,66 @@ window.__ModuleLoader__.load({
       }
 
       // 危险动作：先弹窗拿确认词与参数，再执行。
-      const runDangerousOnline = async (action, capability, copy) => {
-        if (onlineBusy || !jobId) return
-        // 只登录不传输（Keep）的会话够看在线值，但不够启停机械：那时连"设备里跑的
-        // 是哪一版程序"都没确认过。所以这里要求传输型登录（下载 / 在线修改）。
-        if (onlineState?.state?.isLoggedIn !== true) {
-          setStatus('尚未登录到应用：请先点「登录」（只登录、不传输）。')
-          return
+      const runDangerousOnline = async (action, capability, copy, options = {}) => {
+        const onOutcome = typeof options?.onOutcome === 'function' ? options.onOutcome : null
+        if (onlineBusy || !jobId) {
+          onOutcome?.({ ok: false, error: new Error('另一个在线动作正在执行，或工作台还没有绑定工程') })
+          return false
         }
-        if (onlineState?.state?.loginMode !== 'transfer') {
-          setStatus('当前是「只登录、不传输」的在线监视会话：启动/停止/复位/写变量/Force 需要先点「下载」或「在线修改」，以确认设备上的程序就是当前工程。')
-          return
+        // A1（用户裁决）：普通登录（Keep）后也允许直接启停/复位/写值/Force。
+        // 设备程序版本是否与当前工程一致改为界面上的非阻塞提示，不再用传输型登录拦截。
+        if (onlineState?.state?.isLoggedIn !== true) {
+          setStatus('尚未登录到应用：请先点「登录」。')
+          onOutcome?.({ ok: false, error: new Error('尚未登录到应用：请先点「登录」') })
+          return false
         }
         let assignmentRows = []
         if (capability === 'write-variable' || capability === 'force') {
           const lines = String(selected?.declaration || '').split('\n')
-          assignmentRows = codesysMonitorExpressions(selected?.declaration).map((name) => {
+          const declaredNames = codesysMonitorExpressions(selected?.declaration)
+          const currentFor = (name) => {
             const lineIndex = lines.findIndex((line) => codesysMonitorExpressionForLine(line) === name)
-            return {
-              expression: name,
-              value: '',
-              // 与上一轮同义：只是把"面板上一次读到的值"预填进对话框，原始回报不做任何显示层
-              // 加工（去 IEC 前缀是代码区**显示**规则）。行号在这里不再参与，值按变量名取。
-              current: (lineIndex >= 0 ? onlineValueByName?.get(name.toLowerCase()) : '') || '',
-            }
-          })
+            return (lineIndex >= 0 ? onlineValueByName?.get(name.toLowerCase()) : '') || ''
+          }
+          const requested = Array.isArray(options.assignments) ? options.assignments : []
+          if (requested.length) {
+            // AI 请求里带了目标变量/值：预填进同一个危险弹窗，操作者仍可逐条核对/修改，
+            // 并必须自己输入确认词。AI 永远不能代替这一步。
+            assignmentRows = requested.slice(0, 60).map((item) => {
+              const expression = String(item?.expression || '')
+              return { expression, value: String(item?.value ?? ''), current: currentFor(expression) }
+            }).filter((row) => row.expression)
+          } else {
+            assignmentRows = declaredNames.map((name) => ({ expression: name, value: '', current: currentFor(name) }))
+          }
         }
+        // A1：非阻塞的“程序版本未确认”提示也带进危险动作确认框，避免用户看不到底部小字。
+        const versionWarning = onlineState?.programVersion?.pending === true
+          ? String(onlineState.programVersion.message || '设备上的程序版本未确认：工程自上次下载后已改动或没有下载记录。')
+          : ''
+        const dialogLines = Array.isArray(copy.lines) ? [...copy.lines] : []
+        if (versionWarning) dialogLines.push(`⚠ ${versionWarning}`)
         const picked = await showCodesysOnlineDangerDialog({
           capability,
           title: copy.title,
-          lines: copy.lines,
+          lines: dialogLines,
           confirmLabel: copy.confirmLabel,
           phrase: copy.phrase,
           resetMode: action === 'online-reset',
           assignments: assignmentRows,
         })
-        if (!picked) return
-        await runOnline(action, picked)
+        if (!picked) {
+          options.onOutcome?.({ ok: false, status: 'cancelled', error: new Error('用户取消了危险动作确认') })
+          return false
+        }
+        await runOnline(action, { ...picked, onOutcome: options.onOutcome })
+        return true
       }
+
+      // AI 请求通道在 claim 回调里通过 ref 调用这两个函数（claim 定义在前，
+      // 这里把当次渲染的版本挂上去，不改变按钮原有调用方式）。
+      runOnlineRef.current = runOnline
+      runDangerousOnlineRef.current = runDangerousOnline
 
       // Retarget this session. The picker writes to the throwaway project copy the
       // worker holds — the .project file is never saved, so the operator's
@@ -3704,7 +3982,7 @@ window.__ModuleLoader__.load({
         if (targetBusy || !jobId) return
         const address = String(targetDraft.address || '').trim()
         if (!address) {
-          setStatus('请填写设备节点地址后再应用（IP 直连请在「扫描设备」面板里填 IP）。')
+          setStatus('请填写设备节点地址后再应用。')
           return
         }
         if (!targetDraft.gatewayName && !targetDraft.gatewayGuid) { setStatus('请选择网关后再应用。'); return }
@@ -3715,8 +3993,6 @@ window.__ModuleLoader__.load({
             gatewayName: targetDraft.gatewayName,
             gatewayGuid: targetDraft.gatewayGuid,
             address,
-            ipAddress: '',
-            port: 0,
             source: 'manual',
           })
           if (result?.ok) {
@@ -3825,59 +4101,23 @@ window.__ModuleLoader__.load({
       }
 
       // 打开面板并跑一轮：先缓存（秒回）再实时广播。
-      const openScanDialog = async () => {
+      // 「重新扫描」也走这里：用户要的是“读取上次 + 扫描一起”，不再需要先点
+      // 「上次记录」再点「重新扫描」两次。
+      const runScanBoth = async () => {
         if (scanBusy || !jobId) return
-        setScanOpen(true)
-        setScanReport({ phase: 'cache', startedAt: Date.now(), gateways: [], deviceCount: 0, error: '' })
         await runScan(true)
         await runScan(false)
       }
 
-      // IP 直连：填了 IP 直接绑定，**不需要先扫描**（用户口径：「ip 直连不需要是不要扫描设备，
-      // 直接输入 ip 进行连接 plc」）。网关沿用扫描结果 / 在线进程已读到的那个；一个都还没有时
-      // 先自动跑一次「上次记录」（只读网关列表，不广播、不连接设备）再绑定。
-      const applyDirectIp = async () => {
-        if (targetBusy || !jobId) return
-        const ipAddress = String(ipDraft.ipAddress || '').trim()
-        const port = Number(ipDraft.port) || 0
-        if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ipAddress)) {
-          setStatus('请填写合法的 IPv4 地址（形如 192.168.31.58）。')
-          return
-        }
-        if (onlineConnected) {
-          setStatus('已连接状态下不能更改目标，请先「断开」。')
-          return
-        }
-        setTargetBusy(true)
-        try {
-          let gatewayName = String(scanReport?.gateways?.[0]?.gatewayName || onlineGatewayLabel || '').trim()
-          let gatewayGuid = String(scanReport?.gateways?.[0]?.gatewayGuid || onlineTargetInfo?.gatewayGuid || '').trim()
-          if (!gatewayName && !gatewayGuid) {
-            // 还没读到任何网关：静默补一次缓存轮（秒回），只为拿到网关。
-            setStatus('正在读取可用网关（只读网关列表，不广播、不连接设备）…')
-            const cached = await window.taskhive?.scanCodesysOnlineDevices?.({ useCache: true, jobId })
-            gatewayName = String(cached?.gateways?.[0]?.gatewayName || '').trim()
-            gatewayGuid = String(cached?.gateways?.[0]?.gatewayGuid || '').trim()
-          }
-          if (!gatewayName && !gatewayGuid) {
-            setStatus('没有读到可用网关，无法建立 IP 直连路由：请先点「上次记录」或「重新扫描」把网关读出来（只读网关，不连接设备）。')
-            return
-          }
-          setStatus(`正在把 ${ipAddress}${port ? `:${port}` : ''} 绑定为在线目标…`)
-          const bound = await window.taskhive?.setCodesysOnlineTarget?.({
-            jobId, gatewayName, gatewayGuid, ipAddress, port, source: 'ip',
-          })
-          setOnlineTargetSource('ip')
-          await refreshOnline()
-          setStatus(bound?.deferred === true
-            ? `已绑定 IP 直连目标 ${ipAddress}${port ? `:${port}` : ''}（在线进程未运行，点「登录」时自动应用；工程文件未改动）。注意：IP 模式没有读回接口，能否连上只能靠「登录」验证。`
-            : `已绑定 IP 直连目标 ${ipAddress}${port ? `:${port}` : ''}（仅本次会话，工程文件未改动）。请点「登录」。注意：IP 模式没有读回接口，能否连上只能靠「登录」验证。`)
-        } catch (error) {
-          setStatus(`绑定 IP 直连目标失败：${codesysOnlineErrorMessage(error)}`)
-        } finally {
-          setTargetBusy(false)
-        }
+      const openScanDialog = async () => {
+        if (scanBusy || !jobId) return
+        setScanOpen(true)
+        setScanReport({ phase: 'cache', startedAt: Date.now(), gateways: [], deviceCount: 0, error: '' })
+        await runScanBoth()
       }
+
+      // IP 直连已删除（用户裁决：没有验证成功的记录，只会误导）。
+      // 在线目标只保留两条经过现场验证的路径：扫描设备选中、网关+节点地址手动填写。
 
       // 面板里选中一台设备 = 写成本次会话的在线目标（只改工程副本的内存值）。
       const applyScannedDevice = async (picked) => {
@@ -4043,6 +4283,12 @@ window.__ModuleLoader__.load({
           if (list.length === 1) simple.push(list[0])
           else members.push(...list)
         }
+        // 数组元素：实现区里实际出现的 `arReg_data[168]` 这类常量下标也要读值
+        // （用户报障：「为什么寄存器的值不显示」）。数组声明可能不在当前对象里
+        // （最常见是 GVL 声明、POU 实现区使用），所以把整个工程对象的声明一起交给
+        // 解析器识别数组名；仍然只读代码里真的用到的下标，不枚举整组数组。
+        const projectDeclarations = (objectsRef.current || []).map((item) => String(item?.declaration || ''))
+        const arrayExpressions = codesysMonitorArrayExpressions(oldDeclaration, oldImplementation, projectDeclarations)
         // 用户规则原文：「上限去除」。这里**没有**任何条数截断 —— 所有可监视的声明/成员
         // 表达式都进读数集，第 90 个之后一样读、一样在它自己的位置显示值（旧写法是
         // `[...simple, ...members].slice(0, 90)`，于是第 90 个之后永远只剩占位符 `—`）。
@@ -4054,7 +4300,7 @@ window.__ModuleLoader__.load({
         //（`value.expressions` 就是它真正收下的那一份）—— 客户端不再写死一个数字，
         // 引擎侧的上限改了这里自动跟上。节拍仍然是既有的那一条 1.5 s（慢读退避到 6 s），
         // 仍然单飞，**不新增任何定时器**；值按"表达式 → 值"累积，一批一批补齐。
-        const expressions = [...new Set([...simple, ...members])]
+        const expressions = [...new Set([...simple, ...arrayExpressions, ...members])]
         if (!expressions.length) { setOnlineValues(null); return undefined }
         let cancelled = false
         let inFlight = false
@@ -4155,7 +4401,7 @@ window.__ModuleLoader__.load({
         }
         void tick().then(schedule)
         return () => { cancelled = true; if (timer) clearTimeout(timer) }
-      }, [jobId, sourcePath, onlineLoggedIn, workbenchVisible, oldDeclaration, selected?.name || ''])
+      }, [jobId, sourcePath, onlineLoggedIn, workbenchVisible, oldDeclaration, oldImplementation, selected?.name || ''])
 
       // ── 本轮修正（"消掉登录时那一次右推"）：**等到首笔读数到达再一起画** ─────────────
       // 病灶（T219 遗留取舍）：登录瞬间镜像层先按每种类型的下限画 `—`；`floor=0` 的类型
@@ -4292,20 +4538,33 @@ window.__ModuleLoader__.load({
         const declared = codesysMonitorVariables(oldDeclaration)
         if (!declared.length) return null
         // 名字（小写）-> 那个变量声明的 IEC 类型：稳定槽的**下限**就来自它（简单变量）。
-        const declaredByLower = new Map(declared.map((variable) => [variable.name.toLowerCase(), String(variable.type || '')]))
+        // 还要把**整个工程**的声明并进来：实现区里用到的 `arReg_data[168]` 可能声明在
+        // GVL 里，而不在当前 POU 的声明区。当前对象的声明最后写入，优先于全局同名项。
+        const declaredByLower = new Map()
+        for (const item of Array.isArray(objects) ? objects : []) {
+          for (const variable of codesysMonitorVariables(item?.declaration)) {
+            const key = String(variable.name || '').toLowerCase()
+            if (key && !declaredByLower.has(key)) declaredByLower.set(key, String(variable.type || ''))
+          }
+        }
+        const localDeclaredByLower = new Map(declared.map((variable) => [variable.name.toLowerCase(), String(variable.type || '')]))
+        for (const [key, type] of localDeclaredByLower) declaredByLower.set(key, type)
         const map = new Map()
         String(editedImplementation || '').split('\n').forEach((raw, index) => {
           map.set(index + 1, codesysInlineValueSegments(raw, (token) => {
-            // 整条路径（`a.b`）只有在它的头（`a`）是本对象声明过的变量时才算数。
-            const head = token.split('.')[0]
-            if (!declaredByLower.has(head)) return null
-            // 点号路径的**成员**类型没有声明可查（FB 实例的成员是"名字=值"摘要拼出来的），
+            // 整条路径（`a.b`）或数组元素（`arr[168]`）的头。
+            const head = token.split('.')[0].replace(/\[.*$/, '')
+            const isArrayElement = /\[[^\]]*\]$/.test(token)
+            // 本对象声明过的变量照旧；全局变量只有“数组元素”才就地标值（因为只有
+            // 实际用到的数组下标被加进了读数集），其余全局 token 不挂 `—` 噪音。
+            if (!localDeclaredByLower.has(head) && !(isArrayElement && declaredByLower.has(head))) return null
+            // 点号路径/数组元素的成员类型没有声明可查（FB 实例的成员是"名字=值"摘要拼出来的），
             // 所以只有整条 token 就是那个变量本身时才把类型交给槽宽计算。
             return codesysOnlineInlineValue(token, token === head ? declaredByLower.get(head) : '')
           }))
         })
         return map
-      }, [onlineLoggedIn, onlinePaintReady, oldDeclaration, editedImplementation, codesysOnlineInlineValue])
+      }, [onlineLoggedIn, onlinePaintReady, oldDeclaration, editedImplementation, codesysOnlineInlineValue, objects])
 
       const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key)
       const newDeclaration = hasOwn(aiProposed, 'declaration') ? String(aiProposed.declaration ?? '') : oldDeclaration
@@ -4350,8 +4609,11 @@ window.__ModuleLoader__.load({
       // A proposal whose text is still exactly what the editor holds is an AI
       // change, not a manual one: it keeps its blue "AI 提案" identity.
       const editorMatchesProposal = Boolean(aiProposed && editedDeclaration === newDeclaration && editedImplementation === newImplementation)
-      const declarationManual = Boolean(selected?.hasDeclaration && editedDeclaration !== oldDeclaration)
-      const implementationManual = Boolean(selected?.hasImplementation && editedImplementation !== oldImplementation)
+      // 手写判据必须对**磁盘文本**，不能对“载入时的草稿文本”：切回一个带草稿的对象时，
+      // loadedEditorRef 的基线就是那份草稿，若按它比较会把“草稿≠磁盘”误判成“没有手写改动”，
+      // 于是草稿恢复后树上的待写入标记被清掉（现场/契约都能看到）。
+      const declarationManual = Boolean(selected?.hasDeclaration && loadedEditorRef.current.key === selectedObjectKey && editedDeclaration !== oldDeclaration)
+      const implementationManual = Boolean(selected?.hasImplementation && loadedEditorRef.current.key === selectedObjectKey && editedImplementation !== oldImplementation)
       const manualEdit = Boolean(selected && (declarationManual || implementationManual) && !editorMatchesProposal)
       React.useEffect(() => {
         // Keep the project-tree colour honest while the user types: the open
@@ -4361,6 +4623,12 @@ window.__ModuleLoader__.load({
         const current = changeStateRef.current.get(selectedObjectKey) || ''
         if (manualEdit && current !== 'written') { if (current !== 'manual') setObjectChangeState([selectedObjectKey], 'manual') }
         else if (!manualEdit && current === 'manual') {
+          // 切回一个带草稿的对象时，这一帧的 manualEdit 还是**上一个对象**的判定；
+          // 不能据此清标记/草稿，否则草稿刚恢复就被放弃（切走再回来会丢）。
+          // 只有文本真的回到磁盘原文（或改成 AI 文本）时才允许清。
+          const atDisk = (!selected?.hasDeclaration || editedDeclaration === oldDeclaration)
+            && (!selected?.hasImplementation || editedImplementation === oldImplementation)
+          if (!atDisk && !editorMatchesProposal) return
           setObjectChangeState([selectedObjectKey], aiProposed ? 'agent' : '')
           // T096: 改回原文（或改用 AI 文本）时把草稿一并清掉 —— 否则"改回原样"仍显示待写入，
           // 而且那份草稿会在下一次切换时又被恢复出来。loadedEditorRef 的守卫是必须的：切换
@@ -4851,7 +5119,10 @@ window.__ModuleLoader__.load({
       const writeLastFailed = writePhase === 'failed'
       const writeInFlight = writePhase === 'writing'
       const writeCompileFailed = Number(compileReport?.errorCount || 0) > 0
-      const writeDrawerNeeded = effectiveChanges.length > 0 || writeInFlight || onlineWriteFrozen || writeLastFailed || writeCompileFailed
+      // 冻结不再单独让抽屉常驻（用户口径：登录之后不要一直显示这个抽屉）。
+      // 只有真的有待确认提案 / 正在写入 / 上次失败时才出现；冻结的原因与出路由
+      // 编辑栏只读状态词和底部状态行说明，不靠常驻抽屉。
+      const writeDrawerNeeded = effectiveChanges.length > 0 || writeInFlight || writeLastFailed || writeCompileFailed
       // 抽屉只在"需要"的时候允许展开：不需要时立刻回到收起状态（`useEffect` 不是定时器，
       // 它只把上一次的展开状态清掉），这样"消失 → 再出现"之间也永远是从收起开始的。
       const writeDrawerExpanded = writeDrawerOpen && writeDrawerNeeded
@@ -5190,7 +5461,7 @@ window.__ModuleLoader__.load({
       //   释放在线会话                → 面板头部
       //   仿真与设备 IP 备注          → 面板状态行
 
-      const safetyText = `${activeProject?.activeGui ? '已自动绑定当前 CODESYS 工程；读取的是磁盘上的当前保存版本。' : '写入前自动保存恢复快照。'}在线仅允许登录/断开/下载（需在工作台显式授权，且只作用于绑定的工程与监视窗口）。永久禁止：在线修改、变量写入、启停/复位、调试、断点、单步与 Force。`
+      const safetyText = `${activeProject?.activeGui ? '已自动绑定当前 CODESYS 工程；读取的是磁盘上的当前保存版本。' : '写入前自动保存恢复快照。'}在线仅允许登录/断开/下载（需在工作台显式授权，且只作用于绑定的工程与监视窗口）。已移除：在线修改。永久禁止：变量写入、启停/复位、调试、断点、单步与 Force。`
       return h('section', { ref: rootRef, className: 'taskhive-codesys-workbench', 'data-taskhive-codesys-workbench': 'true', 'data-codesys-job-id': jobId, 'data-codesys-bound': jobId ? 'true' : 'false', 'data-codesys-visible': workbenchVisible ? 'true' : 'false', 'data-codesys-link': sessionId ? 'ready' : 'idle', style: { overflow: 'auto', '--th-tree-fr': `${treeFraction}fr`, '--th-code-fr': `${1 - treeFraction}fr`, cursor: dragging ? (dragging === 'tree' ? 'col-resize' : 'row-resize') : undefined, userSelect: dragging ? 'none' : undefined } },
         // T081: 「当前工程」不再独占一个功能区，收进顶栏。
         // T084: 并且真的压到一行——低频操作只留图标，「当前工程」字段名与
@@ -5203,7 +5474,7 @@ window.__ModuleLoader__.load({
             h('small', null, `Harness 会话：${sessionId || '未连接'}`)),
           h('section', { className: 'taskhive-codesys-project', 'aria-label': '当前 CODESYS 工程' },
           h('input', { className: 'taskhive-codesys-path', value: sourcePath, readOnly: true, placeholder: '自动识别当前打开的 .project 工程', title: sourcePath || '当前工程路径', 'aria-label': '当前 CODESYS 工程绝对路径', 'data-codesys-project-path': 'true' }),
-          h('div', { className: 'taskhive-codesys-project-actions' },
+          h('div', { className: 'taskhive-codesys-project-actions', ref: projectActionsRef },
             // 用户要求：**所有功能都放在第一行**，不再区分"离线管道 / 在线控制带"两种形态，
             // 任何控件都不因状态而消失（只置灰）。宽度够时显示文字，不够时全部退成图标。
             h('button', { className: 'taskhive-codesys-action taskhive-codesys-action-text', type: 'button', title: '重新检测当前 CODESYS 窗口中的工程、ScriptEngine 与写入权限；这是工作台唯一的检测入口（T085 起命令条不再重复一颗）', 'aria-label': '刷新当前工程', disabled: busy, onClick: () => detectCurrentProject({ force: true }), 'data-codesys-detect-project': 'true' }, codesysActionIcon('refresh'), h('span', { className: 'taskhive-codesys-action-label' }, '刷新')),
@@ -5236,11 +5507,11 @@ window.__ModuleLoader__.load({
             h('button', {
               className: 'taskhive-codesys-action taskhive-codesys-action-text', type: 'button',
               title: jobId
-                ? '离线编译当前工程（增量 build，约 30–60 秒）。只编译磁盘上已保存工程的隔离副本：不写入工程、不连接 PLC。按住 Shift 点击 = 全量重建 rebuild。'
+                ? '离线编译当前工程（默认全量重建 rebuild，约 30–60 秒；写盘后验证与下载前放行都应以它为准）。只编译磁盘上已保存工程的隔离副本：不写入工程、不连接 PLC。按住 Shift 点击 = 增量 build（只做快速语法自检，聚合结果可能显示「未知」，不作放行依据）。'
                 : '尚未绑定工程，无法编译。请先用「刷新」或「选择工程」绑定一个 .project。',
-              'aria-label': '离线编译当前工程（Shift 点击为全量重建）',
+              'aria-label': '离线编译当前工程（默认全量重建；Shift 点击为增量 build）',
               disabled: busy || !jobId,
-              onClick: (event) => { void runCompile(event?.shiftKey ? 'rebuild' : 'build') },
+              onClick: (event) => { void runCompile(event?.shiftKey ? 'build' : 'rebuild') },
               'data-codesys-compile': 'true',
             }, codesysActionIcon('build'), h('span', { className: 'taskhive-codesys-action-label' }, '编译')),
             // T097: 「复制当前工程绝对路径」与「在资源管理器定位当前工程」已按用户要求移除
@@ -5271,7 +5542,7 @@ window.__ModuleLoader__.load({
                 `工程：${sourcePath || '(未绑定)'}`,
                 ...(Array.isArray(onlineTargetInfo?.targetErrors) && onlineTargetInfo.targetErrors.length ? [`读取告警：${onlineTargetInfo.targetErrors.join(' | ')}`] : []),
                 '「扫描设备」可直接搜索网络中的 PLC（不会写入工程文件）',
-                '永久禁止：在线修改、变量写入、启停/复位、调试、断点、单步、Force',
+                '已移除：在线修改；永久禁止：变量写入、启停/复位、调试、断点、单步、Force',
               ].join('\n'),
             },
             // 未连接时不显示任何状态文字；一旦登录成功，就是一个醒目的绿色标识。
@@ -5287,8 +5558,8 @@ window.__ModuleLoader__.load({
                 `应用状态：${onlineAppLabel || '未知'}`,
                 `登录方式：${onlineLoggedIn
                   ? (onlineState?.state?.loginMode === 'transfer'
-                    ? '下载 / 在线修改建立的登录（设备上的程序已确认是当前工程）'
-                    : '只登录、不传输（Keep）：够读在线变量，启停/复位/写变量/Force 仍需先「下载」')
+                    ? '下载建立的登录（下载发生时设备上的程序已确认为当前工程）'
+                    : '只登录、不传输（Keep）：可读在线变量，也可直接启停/复位/写变量/Force；程序版本提示见底部')
                   : '已连接，但尚未登录到应用（读不到在线值：请点「登录」或「下载」）'}`,
                 ...(onlineLoggedIn ? ['在线变量：切到某个 POU，声明区/实现区里每个变量后面就显示它此刻的当前值（登录后自动显示）'] : []),
                 ...(onlineOperationFlags.length ? [`设备标志：${onlineOperationFlags.join(' · ')}`] : []),
@@ -5346,7 +5617,10 @@ window.__ModuleLoader__.load({
               // 未绑定时**不禁用**：按钮仍然可点，点了就在状态栏说明该先绑定。用户口径：
               // "不应该为常驻提示信息，应该是点击在线功能状态栏提示一下就可以"。
               // 引擎侧仍会拒绝（CODESYS_ONLINE_TARGET_NOT_BOUND），这里只是把话说在前面。
-              disabled: onlineBusy || busy || !onlineReady || onlineConnected,
+              // 退出登录后 worker 已停止、onlineReady 变 null；登录本身会通过
+              // 引擎 ensureOnlineSession 重新启动在线进程，所以这里**不能**再要求
+              // onlineReady —— 否则退出后必须先「扫描设备」才能再登录（用户报障）。
+              disabled: onlineBusy || busy || onlineConnected,
               // 登录不再弹"连哪台设备"的确认框：设备就写在「已绑定」那颗按钮上，
               // 登录时状态行也会再说一遍。
               onClick: () => {
@@ -5392,14 +5666,6 @@ window.__ModuleLoader__.load({
             }, codesysActionIcon('onlineDownload'), h('span', { className: 'taskhive-codesys-action-label' }, '下载')),
             // 功能 4/6/7/8/5/12 + 取消强制：**始终渲染**，未登录时置灰。
             // 用户要求所有功能都在第一行，不再因状态隐藏。
-            h('button', {
-              className: 'taskhive-codesys-action taskhive-codesys-action-icononly', type: 'button',
-              title: '在线修改（Online Change）—— 不中断运行修改程序。失败时 CODESYS 会自动改为完整下载（会停机）。\n要求：已点「下载」登录过应用。',
-              'aria-label': '在线修改',
-              disabled: onlineBusy || busy || !onlineState?.state?.isLoggedIn,
-              onClick: () => { void runOnline('online-change') },
-              'data-codesys-online-change': 'true',
-            }, codesysActionIcon('onlineChange'), h('span', { className: 'taskhive-codesys-action-label' }, '在线修改')),
             h('button', {
               className: 'taskhive-codesys-action taskhive-codesys-action-icononly taskhive-codesys-online-danger', type: 'button',
               title: '启动应用（Start）—— 程序开始执行，机械可能立即动作。',
@@ -5672,9 +5938,9 @@ window.__ModuleLoader__.load({
             }, scanTimingText),
             h('button', {
               className: 'taskhive-codesys-compile-copy', type: 'button',
-              title: '重新跑实时广播（网关会重新发现设备，通常 5–30 秒）',
+              title: '重新扫描：先秒回网关上次记录，再跑实时广播确认设备在线',
               disabled: scanBusy || !jobId,
-              onClick: () => { void runScan(false) },
+              onClick: () => { void runScanBoth() },
               'data-codesys-scan-rescan': 'true',
             }, '重新扫描'),
             h('button', {
@@ -5743,37 +6009,8 @@ window.__ModuleLoader__.load({
                 onClick: () => { void applyOnlineTarget() },
                 'data-codesys-scan-address-apply': 'true',
               }, targetBusy ? '应用中…' : '用作目标')),
-            // IP 直连**就在这个面板里**（用户口径：「ip 直连不应该是独立窗口，应该融合到
-            // 扫描设备的窗口」），而且**不需要先扫描**：填了 IP 直接「用作目标」即可。
-            // 网关沿用扫描结果/在线进程已读到的那一个（CODESYS 的 IP 直连也是经网关的
-            // 直连路由）；一个都还没读到时，会自动先跑一次"上次记录"把网关读出来。
-            h('div', { className: 'taskhive-codesys-scan-ip', 'data-codesys-scan-ip-row': 'true' },
-              h('span', { className: 'taskhive-codesys-scan-ip-label' }, 'IP 直连'),
-              // 复用「在线目标」面板里那两个输入框/按钮的**同一组类名**：皮肤、高度、圆角、
-              // 焦点环全部一致，不再是一排"裸 HTML 控件"（用户口径：方框区域太丑，不是皮肤 UI 风格）。
-              h('input', {
-                className: 'taskhive-codesys-online-target-address', 'data-codesys-scan-ip': 'true',
-                'aria-label': 'PLC 的 IPv4 地址', disabled: targetBusy || onlineConnected,
-                value: ipDraft.ipAddress, placeholder: '直接填 PLC 的 IP，例如 192.168.31.58（不必先扫描）',
-                onChange: (event) => setIpDraft((draft) => ({ ...draft, ipAddress: event.target.value })),
-                'data-no-native-tooltip': 'true',
-              }),
-              h('input', {
-                className: 'taskhive-codesys-online-target-address is-port', 'data-codesys-scan-ip-port': 'true',
-                'aria-label': '端口（可选）', disabled: targetBusy || onlineConnected,
-                value: ipDraft.port, placeholder: '端口',
-                onChange: (event) => setIpDraft((draft) => ({ ...draft, port: event.target.value.replace(/[^0-9]/g, '') })),
-                'data-no-native-tooltip': 'true',
-              }),
-              h('button', {
-                className: 'taskhive-codesys-online-target-apply', type: 'button',
-                disabled: targetBusy || onlineConnected || !jobId,
-                title: onlineConnected
-                  ? '已连接状态下不能更改目标，请先「断开」'
-                  : '把这个 IP 绑成在线目标（IP 直连）：不需要先扫描，也不写工程文件。\n注意：IP 模式没有读回接口，能不能连上只能靠随后点「登录」验证。',
-                onClick: () => { void applyDirectIp() },
-                'data-codesys-scan-ip-apply': 'true',
-              }, targetBusy ? '应用中…' : '用作目标')))) : null,
+            // IP 直连已删除（用户裁决：没有验证成功的记录，只会误导）。
+            )) : null,
         h('div', { className: 'taskhive-codesys-editor', ref: editorRowRef },
           h('section', { className: 'taskhive-codesys-object-pane' },
             h('header', { className: 'taskhive-codesys-pane-heading' }, h('span', null, '项目对象'), h('small', null, displayObjects.length ? `${displayObjects.length} 项 · ${treeMaxDepth + 1} 层${changedObjectCount ? ` · 已修改 ${changedObjectCount}` : ''}${!showInternal && internalObjects.length ? ` · 隐藏内部 ${internalObjects.length}` : ''}` : '未读取')),
@@ -5813,7 +6050,24 @@ window.__ModuleLoader__.load({
               h('span', { 'data-legend': 'pending-create' }, '待新增'))),
           treeSplitter,
           codePane),
-        assistantText ? h('div', { className: 'taskhive-codesys-assistant' }, assistantText) : null,
+        // 本轮：这条 AI 说明块原本只能看、不能关（用户口径：「这个框应该有关闭按键，现在没有」）。
+        // 加一个“×”：只清掉这条说明的文字，**不动**待确认提案、不动「确认写入/放弃」、
+        // 不写工程、不发起任何 IPC（MUTATING 仍为 0）。下一条提案到来时会重新显示。
+        assistantText ? h('div', {
+          className: 'taskhive-codesys-assistant',
+          style: { position: 'relative', paddingRight: '26px' },
+          'data-codesys-assistant': 'true',
+        },
+          assistantText,
+          h('button', {
+            type: 'button',
+            className: 'taskhive-codesys-assistant-close',
+            title: '关闭这条 AI 说明（不影响待确认提案与「确认写入」）',
+            'aria-label': '关闭 AI 说明',
+            'data-codesys-assistant-close': 'true',
+            style: { position: 'absolute', top: '3px', right: '5px', border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: '14px', lineHeight: '1', padding: '1px 3px', opacity: 0.65 },
+            onClick: () => setAssistantText(''),
+          }, '×')) : null,
         // T081: 核对勾选框移入「工程写入」那一行，提案区只留结论与阻塞原因。
         effectiveChanges.length ? h('section', { className: 'taskhive-codesys-proposal' },
           h('strong', null, `待应用：${effectiveChanges.length} 个对象${manualChange ? '（含手写修改）' : ''}${proposalSource === 'chat' ? ' · 来自对话' : proposalSource === 'workbench' ? ' · 来自代码任务' : ''}`),
@@ -5834,7 +6088,16 @@ window.__ModuleLoader__.load({
             ].join('\n'),
           }, onlineOperationWarnings.length
             ? `⚠️ PLC ${onlineAppLabel || ''} · ${onlineOperationWarnings.join(' · ')}`
-            : `PLC ${onlineAppLabel || ''}${onlineOperationFlags.length ? ` · ${onlineOperationFlags.slice(0, 2).join(' · ')}` : ''}`) : null,
+            // 正常时只显示 PLC 状态：程序已加载/开机程序有效等中性标志留在 title 里，
+            // 不再把底部状态行拉长（用户口径：只保留 PLC 状态就行）。
+            : `PLC ${onlineAppLabel || ''}`) : null,
+          // A1：程序版本一致性提示（非阻塞）。普通登录后即可操作，但如果工程自上次
+          // 下载后改动过、或本机没有下载记录，就在底部常驻一行提醒，绝不拦截操作。
+          onlineConnected && onlineState?.programVersion?.pending === true ? h('span', {
+            className: 'taskhive-codesys-online-state is-warning taskhive-codesys-online-version-pending',
+            'data-codesys-online-version-pending': 'true',
+            title: String(onlineState.programVersion.message || '设备上的程序版本未确认：工程自上次下载后已改动或没有下载记录。需要保证一致性，请先「下载」。'),
+          }, '⚠️ 程序版本未确认') : null,
           // 目标 chip：过去只在**已连接**时出现（T111 用户口径："应该只是一行提示字…不应该
           // 常驻"，针对的是当时那个"未选择"占位 chip）。现在只要**真的读到了目标**就出现 ——
           // 包括"未扫描、未登录"时从工程里读到的那台：用户口径是"能读到在线数据吧"，而
@@ -5918,7 +6181,6 @@ window.__ModuleLoader__.load({
     function iconPaths(id) {
       const paths = {
         codesys: [h('rect', { x: 3, y: 4, width: 18, height: 13, rx: 1 }), h('path', { d: 'M8 21h8M12 17v4' })],
-        'web-ai': [h('circle', { cx: 12, cy: 12, r: 8.5 }), h('path', { d: 'M3.8 9h16.4M3.8 15h16.4M12 3.5c2.1 2.4 3.1 5.2 3.1 8.5S14.1 18.1 12 20.5C9.9 18.1 8.9 15.3 8.9 12S9.9 5.9 12 3.5z' })],
         knowledge: [h('path', { d: 'M5 4.5h11a3 3 0 0 1 3 3v12H8a3 3 0 0 0-3 0z' }), h('path', { d: 'M5 4.5v15M8 19.5h11M9 9h6M9 12h6' })],
         charts: [h('path', { d: 'M4 20V10M10 20V4M16 20v-7M22 20H2' })],
         packages: [h('path', { d: 'm12 3 8 4.5v9L12 21l-8-4.5v-9z' }), h('path', { d: 'm4 7.5 8 4.5 8-4.5M12 12v9' })],
@@ -6004,7 +6266,7 @@ window.__ModuleLoader__.load({
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project{display:flex!important;flex:1 1 auto;flex-wrap:wrap;align-items:center;gap:5px;min-width:0;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-field-label{flex:0 0 auto;font-size:9.5px}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-path{flex:1 1 90px;height:28px;min-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-[data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions{display:flex;flex:0 1 auto;min-width:0;max-width:100%;flex-wrap:wrap;overflow:hidden;gap:4px}
+[data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions{display:flex;flex:1 1 auto;min-width:0;max-width:100%;flex-wrap:wrap;overflow:hidden;gap:4px}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action{flex:0 0 auto;min-height:26px;padding:0 6px;font-size:10px;white-space:nowrap}
 /* 本轮按用户要求反转：**默认只显示图标**（16 个功能在窄栏才放得下），
    容器够宽（≥820px）才把带标签的动作展开成文字。
@@ -6012,6 +6274,12 @@ window.__ModuleLoader__.load({
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action-text,
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action-icononly{display:inline-flex;align-items:center;justify-content:center;gap:4px;width:26px;min-height:26px;padding:0}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action-label{display:none}
+/* 逐键展开：宽度不够 710px 时不再"全部图标 / 全部文字"二选一，而是由客户端按实测
+   文字宽度依次把**靠前的**动作展开成文字（JS 在 actions 容器上打 .is-label-expanded），
+   后面的动作保持图标。这样中间宽度不会留下整片空白。 */
+[data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action.is-label-expanded{width:auto;padding:0 6px}
+[data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action.is-label-expanded .taskhive-codesys-action-icon{display:none}
+[data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action.is-label-expanded .taskhive-codesys-action-label{display:inline}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action-text .taskhive-codesys-action-icon,
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action-icononly .taskhive-codesys-action-icon{display:block}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action-icononly{width:26px;min-height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center}
@@ -6054,15 +6322,9 @@ window.__ModuleLoader__.load({
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-address{flex:none;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--th-brand-ink)}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-kind{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--th-ink-3)}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-pick{flex:none;color:var(--th-brand-ink);font-weight:650}
-/* 手动指定目标那一行（网关 + 节点地址 + 用作目标）：与 IP 行同一套排布。 */
+/* 手动指定目标那一行（网关 + 节点地址 + 用作目标）。IP 直连行已删除。 */
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-manual{display:flex;align-items:center;gap:6px;margin-top:6px;padding-top:7px;border-top:1px dashed var(--th-line);flex-wrap:nowrap}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-manual .taskhive-codesys-online-target-address{flex:1 1 120px}
-/* IP 直连行：就长在扫描面板里（不需要先扫描）。控件本身复用「在线目标」面板的类名，
-   这里只负责这一行的排布，不再自定义输入框外观。 */
-[data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-ip{display:flex;align-items:center;gap:6px;margin-top:6px;padding-top:7px;border-top:1px dashed var(--th-line);flex-wrap:nowrap}
-[data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-ip .taskhive-codesys-online-target-address{flex:1 1 140px}
-[data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-ip .taskhive-codesys-online-target-address.is-port{flex:0 0 84px}
-[data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-ip-label{flex:none;color:var(--th-ink-3);font-size:9px;font-weight:650;letter-spacing:.04em;text-transform:uppercase}
 /* 绑定工程后隐藏路径框：它的值仍在 DOM 里（桌面探针照旧能读），完整路径移到
    在线组的 title 里。这三个在线图标（约 104px）就由此腾出，顶栏仍是一行。 */
 [data-taskhive-codesys-workbench="true"][data-codesys-bound="true"] .taskhive-codesys-path{display:none}
@@ -6104,11 +6366,11 @@ window.__ModuleLoader__.load({
    才会显示字」—— 上一版的 820px 是个"凭感觉留的大余量"，它和实测宽度之间留了一条 73px 的
    **死区**（747–820px：明明放得下全文字，却只显示图标）。现在门槛按**实测**取：
    tests/codesys-workbench-compact-layout-contract.js 里那套宽度模型算出全文字一行需要
-   747px（标题 37.5 + 15 个文字动作 595 + 已登录徽章 48 + 15 个 4px 间距 60 + 6px 余量），
-   所以门槛 = 747 + 13px 余量 = 760px：误差被那 13px 吸收，比 820px 提前 60px 出字。
+   约 689px（14 个固定文字动作 + 已登录徽章 + 间距 + 余量；扫描/登录的 aria 单独计），
+   所以门槛 = 689 + 21px 余量 = 710px：误差被这 21px 吸收，比 760px 再提前 50px 出字。
    余量**钉在契约里**（≥ 实测值、≤ 实测值 + 30px），以后再想悄悄拉高门槛会直接红灯。
    :has() 让"有文字标签就显示文字、没有就保持图标"这条规则只写一次。 */
-@container taskhive-codesys (min-width: 760px) {
+@container taskhive-codesys (min-width: 710px) {
   [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action:has(.taskhive-codesys-action-label){width:auto;padding:0 6px}
   [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action:has(.taskhive-codesys-action-label) .taskhive-codesys-action-icon{display:none}
   [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action-label{display:inline}
@@ -6258,6 +6520,48 @@ window.__ModuleLoader__.load({
   --th-error-bg:#fdeeec;
   --th-warn-ink:#754700;
   --th-warn-bg:#fdf7e8;
+}
+/* CODESYS workbench dark palette: the workbench was the only surface still
+   using the light --th-* palette. Every color below maps to the same token the
+   light palette exposes, so behavior and layout stay untouched. */
+body[data-ds-dark-theme] [data-taskhive-codesys-workbench="true"],
+html[data-taskhive-theme="dark"] [data-taskhive-codesys-workbench="true"]{
+  --th-brand:#6d8cff;
+  --th-brand-strong:#8aa3ff;
+  --th-brand-ink:#a9bcff;
+  --th-brand-tint:#1d2945;
+  --th-brand-line:#35456e;
+  --th-surface:#1a1f25;
+  --th-surface-2:#20252c;
+  --th-surface-3:#262c34;
+  --th-line:#343b45;
+  --th-line-strong:#424b58;
+  --th-ink:#e6e8eb;
+  --th-ink-2:#aeb6c1;
+  --th-ink-3:#858f9c;
+  --th-value-bg:#26344c;
+  --th-value-unknown-bg:#262c34;
+  --th-ok:#7dd3a0;
+  --th-ok-tint:#15251c;
+  --th-ok-line:#2d5a43;
+  --th-warn:#f4c46a;
+  --th-warn-tint:#2a2315;
+  --th-warn-line:#5a4824;
+  --th-danger:#ff9b94;
+  --th-error-ink:#ffb3aa;
+  --th-error-bg:#2a1718;
+  --th-warn-ink:#f4c46a;
+  --th-warn-bg:#2a2315;
+  --dsw-alias-bg-layer-1:#1a1f25;
+  --dsw-alias-bg-layer-2:#20252c;
+  --dsw-alias-bg-layer-3:#262c34;
+  --dsw-alias-border-l2:#343b45;
+  --dsw-alias-border-subtle:#343b45;
+  --dsw-alias-label-primary:#e6e8eb;
+  --dsw-alias-label-secondary:#aeb6c1;
+  --dsw-alias-label-tertiary:#858f9c;
+  --dsw-alias-markdown-code-block:#15191e;
+  --dsw-alias-button-tool-bar-fill:#262c34;
 }
 /* Outcome states are semantic, not monochrome: a ready command bar reads as
    success green, a blocked one as amber, and a changed file as brand blue.
@@ -7116,42 +7420,6 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function WebModelSelect() {
-      const [models, setModels] = React.useState([])
-      const [selected, setSelected] = React.useState('')
-      const [busy, setBusy] = React.useState(false)
-      React.useEffect(() => {
-        let disposed = false
-        Promise.resolve(window.taskhive?.listModels?.()).then((catalog) => {
-          if (disposed) return
-          const provider = catalog?.providers?.find((item) => item.id === 'web-ai' && item.state === 'ready')
-          setModels(provider?.models || [])
-          setSelected(catalog?.browserRoute?.modelId || '')
-        }).catch(() => { if (!disposed) setModels([]) })
-        return () => { disposed = true }
-      }, [])
-      if (!models.length) return null
-      const labels = { 'deepseek-web': 'DeepSeek', 'kimi-web': 'Kimi', 'doubao-web': '豆包', 'yuanbao-web': '腾讯元宝', 'qwen-web': '通义千问', 'chatgpt-web': 'ChatGPT', 'claude-web': 'Claude', 'gemini-web': 'Gemini' }
-      const change = async (event) => {
-        const modelId = event.target.value
-        if (!modelId || busy || !window.taskhive?.selectModel) return
-        setBusy(true)
-        try {
-          await window.taskhive.selectModel({ providerId: 'web-ai', modelId })
-          setSelected(modelId)
-          openSurface('web-ai')
-        } finally { setBusy(false) }
-      }
-      return h('select', {
-        value: selected,
-        disabled: busy,
-        onChange: change,
-        'data-taskhive-web-model': 'true',
-        'aria-label': '切换网页 AI 模型',
-        title: '网页 AI：选择后在中央浏览器打开，不作为 Harness 自动推理模型',
-      }, h('option', { value: '' }, '网页 AI'), ...models.map((modelId) => h('option', { key: modelId, value: modelId }, `网页 · ${labels[modelId] || modelId}`)))
-    }
-
     // Surface chrome (Settings / 模型 / 知识库 tabs). These previously
     // fell back to near-black and transparent, which is what made the embedded
     // settings pages read as monochrome wireframes. The TaskHive brand accent
@@ -7169,128 +7437,88 @@ window.__ModuleLoader__.load({
     function DirectorySettingsItem() {
       const [directories, setDirectories] = React.useState({ entries: [] })
       const [draft, setDraft] = React.useState({ id: '', name: '', path: '', gitUrl: '' })
+      const [adding, setAdding] = React.useState(false)
       const [message, setMessage] = React.useState('')
+      const [compare, setCompare] = React.useState({ state: 'idle', result: null })
       const reload = () => Promise.resolve(window.taskhive?.listDirectories?.()).then((value) => setDirectories(value || { entries: [] })).catch((error) => setMessage(error.message))
       React.useEffect(() => { void reload() }, [])
       const update = (id, field, value) => setDirectories((current) => ({ ...current, entries: (current.entries || []).map((entry) => entry.id === id ? { ...entry, [field]: value } : entry) }))
-      const save = async (entry) => { try { setDirectories(await window.taskhive.saveDirectory({ ...entry, previousId: entry.id })); setMessage(`已保存：${entry.name}`) } catch (error) { setMessage(error.message) } }
-      const remove = async (entry) => { try { setDirectories(await window.taskhive.removeDirectory(entry.id)); setMessage(`已删除：${entry.name}`) } catch (error) { setMessage(error.message) } }
-      const add = async () => { try { setDirectories(await window.taskhive.saveDirectory(draft)); setDraft({ id: '', name: '', path: '', gitUrl: '' }); setMessage('目录项已添加') } catch (error) { setMessage(error.message) } }
-      const restore = async () => { try { setDirectories(await window.taskhive.restoreDirectories()); setMessage('已恢复默认目录') } catch (error) { setMessage(error.message) } }
+      const save = async (entry) => { try { setDirectories(await window.taskhive.saveDirectory({ ...entry, previousId: entry.id })); setMessage('已保存') } catch (error) { setMessage(error.message) } }
+      const remove = async (entry) => { try { setDirectories(await window.taskhive.removeDirectory(entry.id)); setMessage('已删除扩展仓库') } catch (error) { setMessage(error.message) } }
+      const add = async () => { try { setDirectories(await window.taskhive.saveDirectory(draft)); setDraft({ id: '', name: '', path: '', gitUrl: '' }); setAdding(false); setMessage('扩展仓库已添加') } catch (error) { setMessage(error.message) } }
+      const restore = async () => { try { setDirectories(await window.taskhive.restoreDirectories()); setMessage('已恢复三个内置仓库，扩展仓库保留') } catch (error) { setMessage(error.message) } }
+      const checkProgram = async () => {
+        setCompare({ state: 'loading', result: null })
+        try {
+          const result = await window.taskhive.compareProgramRepository()
+          setCompare({ state: 'done', result })
+        } catch (error) {
+          setCompare({ state: 'done', result: { ok: false, reason: 'error', message: error.message } })
+        }
+      }
       const fieldStyle = { display: 'grid', minWidth: 0, gap: '4px', color: 'var(--dsw-alias-label-secondary, #666)', fontSize: '12px' }
       const inputStyle = { ...surfaceStyles.input, width: '100%', boxSizing: 'border-box' }
-      const actionsStyle = { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }
-      const cardStyle = { display: 'grid', minWidth: 0, gap: '9px', padding: '10px', border: '1px solid var(--dsw-alias-border-subtle, rgba(127,127,127,.22))', borderRadius: '8px', background: 'var(--dsw-alias-bg-layer-1, transparent)' }
-      const fieldsStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', minWidth: 0, gap: '8px' }
+      const rowStyle = { display: 'grid', gap: '8px', padding: '9px 11px', border: '1px solid var(--dsw-alias-border-subtle, rgba(127,127,127,.2))', borderRadius: '9px', background: 'var(--dsw-alias-bg-layer-1, transparent)' }
+      const lineStyle = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: '8px', alignItems: 'center', minWidth: 0 }
+      const fieldsStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: '7px', minWidth: 0 }
+      const badgeStyle = { fontSize: '11px', padding: '1px 6px', borderRadius: '999px', color: 'var(--dsw-alias-label-secondary, #666)', background: 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,.1))' }
+      const builtinIds = ['program', 'plugins', 'knowledge']
+      const entries = [...(directories.entries || [])].sort((left, right) => {
+        const leftIndex = builtinIds.indexOf(left.id)
+        const rightIndex = builtinIds.indexOf(right.id)
+        if (leftIndex >= 0 && rightIndex >= 0) return leftIndex - rightIndex
+        if (leftIndex >= 0) return -1
+        if (rightIndex >= 0) return 1
+        return String(left.name || left.id).localeCompare(String(right.name || right.id), 'zh-CN')
+      })
+      const compareText = (result) => {
+        if (!result) return ''
+        if (result.reason === 'not-git') return '不是 Git 仓库'
+        if (result.reason === 'no-remote') return '未配置远端'
+        if (result.reason === 'no-upstream') return '没有可对比的远端分支'
+        if (result.reason === 'git-unavailable') return '未安装 Git'
+        if (result.reason === 'fetch-failed') return '拉取远端失败'
+        if (result.reason) return result.message || '检查失败'
+        if (result.status === 'up-to-date') return '已是最新'
+        if (result.status === 'behind') return '落后 ' + result.behind + ' 个提交'
+        if (result.status === 'ahead') return '本地领先 ' + result.ahead + ' 个提交'
+        if (result.status === 'diverged') return '本地与远端已分叉'
+        return '已检查'
+      }
       return h('details', { 'data-taskhive-settings-directories': 'true', style: { padding: '10px 0', borderTop: '1px solid var(--dsw-alias-border-subtle, rgba(127,127,127,.2))' } },
         h('summary', { title: '展开并编辑 TaskHive 工作目录与 Git 仓库地址', style: { cursor: 'pointer', fontWeight: 400, userSelect: 'none' } }, '工作目录与仓库'),
         h('div', { 'data-directory-list': 'true', style: { display: 'grid', minWidth: 0, gap: '8px', marginTop: '10px' } },
-          ...(directories.entries || []).map((entry) => h('section', { key: entry.id, 'data-directory-row': entry.id, style: cardStyle },
-            h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(86px,auto) minmax(140px,1fr) auto', minWidth: 0, gap: '8px', alignItems: 'center' } },
-              h('code', { title: entry.id, style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--dsw-alias-label-secondary, #666)', fontSize: '12px' } }, entry.id),
-              h('label', { style: fieldStyle }, h('span', null, '名称'), h('input', { style: inputStyle, value: entry.name, 'aria-label': `${entry.id} 名称`, onChange: (event) => update(entry.id, 'name', event.target.value) })),
-              h('span', { 'data-directory-actions': 'true', style: actionsStyle },
+          ...entries.map((entry) => h('section', { key: entry.id, 'data-directory-row': entry.id, style: rowStyle },
+            h('div', { style: lineStyle },
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 } },
+                h('strong', { style: { fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, entry.name || entry.id),
+                h('code', { style: { color: 'var(--dsw-alias-label-secondary, #666)', fontSize: '11px' } }, entry.id),
+                entry.builtin === true ? h('span', { style: badgeStyle }, '内置') : h('span', { style: badgeStyle }, '扩展')),
+              h('span', { 'data-directory-actions': 'true', style: { display: 'flex', gap: '6px', alignItems: 'center' } },
                 h('button', { type: 'button', style: surfaceStyles.button, title: '保存目录项', onClick: () => save(entry) }, '保存'),
-                h('button', { type: 'button', style: surfaceStyles.button, title: '删除目录项', onClick: () => remove(entry) }, '删除'))),
+                entry.builtin === true ? null : h('button', { type: 'button', style: surfaceStyles.button, title: '删除扩展仓库', onClick: () => remove(entry) }, '删除'))),
             h('div', { style: fieldsStyle },
-              h('label', { style: fieldStyle }, h('span', null, '绝对路径'), h('input', { style: inputStyle, value: entry.path, title: entry.path, 'aria-label': `${entry.id} 绝对路径`, onChange: (event) => update(entry.id, 'path', event.target.value) })),
-              h('label', { style: fieldStyle }, h('span', null, 'Git 仓库地址'), h('input', { style: inputStyle, value: entry.gitUrl || '', placeholder: 'https:// / ssh:// / git@ / file://', 'aria-label': `${entry.id} Git 地址`, onChange: (event) => update(entry.id, 'gitUrl', event.target.value) }))))),
-          h('section', { 'data-directory-row': 'new', style: { ...cardStyle, borderStyle: 'dashed' } },
-            h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(100px,.7fr) minmax(150px,1fr) auto', minWidth: 0, gap: '8px', alignItems: 'end' } },
-              h('label', { style: fieldStyle }, h('span', null, 'ID'), h('input', { style: inputStyle, value: draft.id, placeholder: 'custom-id', 'aria-label': '新目录 ID', onChange: (event) => setDraft({ ...draft, id: event.target.value }) })),
-              h('label', { style: fieldStyle }, h('span', null, '名称'), h('input', { style: inputStyle, value: draft.name, placeholder: '显示名称', 'aria-label': '新目录名称', onChange: (event) => setDraft({ ...draft, name: event.target.value }) })),
-              h('span', { 'data-directory-actions': 'true', style: actionsStyle }, h('button', { type: 'button', style: surfaceStyles.button, title: '添加自定义目录项', onClick: add }, '添加'))),
-            h('div', { style: fieldsStyle },
-              h('label', { style: fieldStyle }, h('span', null, '绝对路径'), h('input', { style: inputStyle, value: draft.path, placeholder: 'C:\\absolute\\path', 'aria-label': '新目录绝对路径', onChange: (event) => setDraft({ ...draft, path: event.target.value }) })),
-              h('label', { style: fieldStyle }, h('span', null, 'Git 仓库地址'), h('input', { style: inputStyle, value: draft.gitUrl, placeholder: '可选 Git 地址', 'aria-label': '新目录 Git 地址', onChange: (event) => setDraft({ ...draft, gitUrl: event.target.value }) }))),
-          h('div', { style: { ...actionsStyle, justifyContent: 'space-between' } },
-            message ? h('span', { role: 'status', style: { color: 'var(--dsw-alias-label-secondary, #666)' } }, message) : h('span'),
-            h('button', { type: 'button', style: surfaceStyles.button, title: '恢复八个默认工作目录', onClick: restore }, '恢复默认')))))
-    }
-
-    function ModelCatalogSection() {
-      const [catalog, setCatalog] = React.useState(null)
-      const [draft, setDraft] = React.useState({ providerId: '', name: '', modelId: '', kind: 'api', endpoint: '', apiKey: '', protocol: 'openai' })
-      // Per-provider credential drafts, keyed by provider id. Kept separate from
-      // `catalog` so a typed key is never round-tripped back from the host (the
-      // host only ever sends a mask).
-      const [credentials, setCredentials] = React.useState({})
-      const [message, setMessage] = React.useState('')
-      const reload = () => Promise.resolve(window.taskhive?.listModels?.()).then(setCatalog).catch((error) => setMessage(error.message))
-      React.useEffect(() => { void reload() }, [])
-      const toggle = async (providerId, modelId, visible) => { try { await window.taskhive.setModelVisible({ providerId, modelId, visible }); setMessage('已保存；模型目录将在约 1 秒后刷新（Harness 需要重新载入模型表），刷新后新勾选的模型会出现在输入框模型选择中'); await reload() } catch (error) { setMessage(error.message) } }
-      const add = async () => {
-        try {
-          const result = await window.taskhive.addCustomModel({ ...draft, visible: true })
-          setDraft({ providerId: '', name: '', modelId: '', kind: 'api', endpoint: '', apiKey: '', protocol: 'openai' })
-          setMessage(result?.state === 'ready'
-            ? '自定义模型已加入目录并可用于对话'
-            : `自定义模型已加入目录，但仍是 ${result?.state || 'unconfigured'}：请补全服务地址与 API Key`)
-          await reload()
-        } catch (error) { setMessage(error.message) }
-      }
-      const remove = async (providerId) => { try { await window.taskhive.removeCustomModel(providerId); await reload() } catch (error) { setMessage(error.message) } }
-      // Saving a credential restarts the Harness so the key reaches its
-      // environment; report that plainly because it briefly drops the session.
-      const saveCredential = async (provider) => {
-        const entry = credentials[provider.id] || {}
-        try {
-          const result = await window.taskhive.setModelCredential({
-            providerId: provider.id,
-            endpoint: entry.endpoint === undefined ? undefined : entry.endpoint,
-            apiKey: entry.apiKey === undefined ? undefined : entry.apiKey,
-          })
-          setCredentials({ ...credentials, [provider.id]: {} })
-          setMessage(`${provider.name}：${result.state === 'ready' ? '已就绪' : '仍缺少服务地址或 API Key'} · Harness 已重启以载入凭据`)
-          await reload()
-        } catch (error) { setMessage(error.message) }
-      }
-      const credentialDraft = (provider) => credentials[provider.id] || {}
-      const setCredentialDraft = (provider, patch) => setCredentials({ ...credentials, [provider.id]: { ...credentialDraft(provider), ...patch } })
-      const isConfigurable = (provider) => ['api', 'local'].includes(provider.kind)
-      return h('section', { 'data-taskhive-model-settings': 'true', style: surfaceStyles.column },
-        h('div', null, h('h2', { style: { margin: 0, font: 'inherit', fontSize: '13px', fontWeight: 400 } }, '模型'), h('p', { style: { margin: '5px 0 0', color: 'var(--dsw-alias-label-secondary, #666)' } }, '统一管理 Codex、Claude、DeepSeek 等 API、本地与网页模型；勾选项才会进入输入框模型目录。API Key 只保存在本机并只注入 Harness 子进程环境，不会回传界面。')),
-        ...(catalog?.providers || []).map((provider) => h('section', { key: provider.id, style: { padding: '0 12px', border: '1px solid var(--dsw-alias-border-subtle, rgba(127,127,127,.22))', borderRadius: '8px' } },
-          h('div', { style: surfaceStyles.row }, h('span', null, h('strong', null, provider.name), h('small', { style: { display: 'block', color: 'var(--dsw-alias-label-secondary, #666)' } }, `${provider.state} · ${provider.authentication || '未声明认证'} · ${provider.vision?.state === 'ready' ? '视觉已就绪' : provider.kind === 'web' ? '网页模型不接管视觉' : '视觉未接入'}`)), provider.custom ? h('button', { type: 'button', style: surfaceStyles.button, title: '删除自定义模型提供方', onClick: () => remove(provider.id) }, '删除') : null),
-          ...(provider.models || []).map((modelId) => h('label', { key: modelId, style: { ...surfaceStyles.row, cursor: 'pointer' }, title: '控制此模型是否出现在输入框模型选择中' }, h('span', null, modelId), h('input', { type: 'checkbox', checked: catalog.visibility?.[`${provider.id}::${modelId}`] !== false, onChange: (event) => toggle(provider.id, modelId, event.target.checked), 'aria-label': `${modelId} 在输入框显示` }))),
-          // Credential row. The advertised endpoint is a real value read back
-          // from the catalog, so a configured provider shows what it will call.
-          isConfigurable(provider) ? h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1.4fr) auto', gap: '7px', padding: '6px 0 10px' } },
-            h('input', {
-              style: surfaceStyles.input,
-              value: credentialDraft(provider).endpoint ?? provider.endpoint ?? '',
-              placeholder: '服务地址，例如 https://api.deepseek.com',
-              'aria-label': `${provider.name} 服务地址`,
-              title: 'OpenAI 兼容或 Anthropic 兼容的基础地址',
-              onChange: (event) => setCredentialDraft(provider, { endpoint: event.target.value }),
-            }),
-            h('input', {
-              style: surfaceStyles.input,
-              type: 'password',
-              value: credentialDraft(provider).apiKey ?? '',
-              placeholder: provider.hasApiKey ? `已保存 ${provider.apiKeyMasked || '•'}（输入以替换）` : `API Key（环境变量 ${provider.apiKeyEnv || '-'}）`,
-              'aria-label': `${provider.name} API Key`,
-              title: '仅保存在本机 profiles/api-credentials.json，并注入 Harness 子进程环境',
-              onChange: (event) => setCredentialDraft(provider, { apiKey: event.target.value }),
-            }),
-            h('button', { type: 'button', style: surfaceStyles.button, title: '保存服务地址与 API Key，并重启 Harness 使其生效', 'data-taskhive-save-credential': provider.id, onClick: () => saveCredential(provider) }, '保存凭据'),
-          ) : null,
-        )),
-        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr)) auto', gap: '7px', paddingTop: '6px' } },
-          h('input', { style: surfaceStyles.input, value: draft.providerId, placeholder: 'Provider ID', 'aria-label': '自定义 Provider ID', onChange: (event) => setDraft({ ...draft, providerId: event.target.value }) }),
-          h('input', { style: surfaceStyles.input, value: draft.name, placeholder: '显示名称', 'aria-label': '自定义模型显示名称', onChange: (event) => setDraft({ ...draft, name: event.target.value }) }),
-          h('input', { style: surfaceStyles.input, value: draft.modelId, placeholder: 'Model ID', 'aria-label': '自定义 Model ID', onChange: (event) => setDraft({ ...draft, modelId: event.target.value }) }),
-          h('select', { style: surfaceStyles.input, value: draft.kind, 'aria-label': '自定义模型类型', onChange: (event) => setDraft({ ...draft, kind: event.target.value }) }, h('option', { value: 'api' }, 'API'), h('option', { value: 'local' }, '本地')),
-          h('button', { type: 'button', style: surfaceStyles.button, title: '添加自定义模型', onClick: add }, '添加'),
-        ),
-        // Custom API endpoints need the same two fields the adapter reads.
-        draft.kind === 'api' ? h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)', gap: '7px' } },
-          h('input', { style: surfaceStyles.input, value: draft.endpoint, placeholder: '服务地址，例如 https://api.openai.com/v1', 'aria-label': '自定义模型服务地址', onChange: (event) => setDraft({ ...draft, endpoint: event.target.value }) }),
-          h('input', { style: surfaceStyles.input, type: 'password', value: draft.apiKey, placeholder: 'API Key（可留空后补）', 'aria-label': '自定义模型 API Key', onChange: (event) => setDraft({ ...draft, apiKey: event.target.value }) }),
-          h('select', { style: surfaceStyles.input, value: draft.protocol, 'aria-label': '自定义模型协议', title: '协议决定请求格式：OpenAI 兼容 / Anthropic 兼容', onChange: (event) => setDraft({ ...draft, protocol: event.target.value }) }, h('option', { value: 'openai' }, 'OpenAI 兼容'), h('option', { value: 'anthropic' }, 'Anthropic 兼容')),
-        ) : null,
-        message ? h('div', { role: 'status', style: { color: 'var(--dsw-alias-label-secondary, #666)' } }, message) : null,
-      )
+              h('label', { style: fieldStyle }, h('span', null, '路径'), h('input', { style: inputStyle, value: entry.path, title: entry.path, 'aria-label': (entry.id + ' 路径'), onChange: (event) => update(entry.id, 'path', event.target.value) })),
+              h('label', { style: fieldStyle }, h('span', null, 'Git 仓库地址'), h('input', { style: inputStyle, value: entry.gitUrl || '', placeholder: 'https:// / ssh:// / git@ / file://', 'aria-label': (entry.id + ' Git 地址'), onChange: (event) => update(entry.id, 'gitUrl', event.target.value) }))),
+            entry.id === 'program' ? h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' } },
+              h('button', { type: 'button', style: surfaceStyles.button, 'data-directory-compare': 'program', disabled: compare.state === 'loading', title: '只读取远端状态，不修改程序文件', onClick: checkProgram }, compare.state === 'loading' ? '检查中…' : '检查远端更新'),
+              compare.state === 'done' && compare.result ? h('span', { role: 'status', style: { fontSize: '12px', color: compare.result.ok ? 'var(--dsw-alias-label-secondary, #666)' : 'var(--dsw-alias-state-error-primary, #c33)' } },
+                compareText(compare.result),
+                compare.result.ok && compare.result.branch ? h('span', { style: { color: 'var(--dsw-alias-label-tertiary, #888)' } }, ' · ' + compare.result.branch) : null,
+                compare.result.ok && compare.result.commits && compare.result.commits.length ? h('div', { style: { marginTop: '4px', color: 'var(--dsw-alias-label-tertiary, #888)', fontSize: '11px' } }, compare.result.commits.slice(0, 3).map((commit) => h('div', { key: commit.sha + commit.subject }, commit.sha + ' ' + commit.subject))) : null) : null) : null)),
+          h('section', { 'data-directory-row': 'new', style: { ...rowStyle, borderStyle: 'dashed' } },
+            h('div', { style: lineStyle },
+              h('button', { type: 'button', style: surfaceStyles.button, 'data-directory-add': 'true', onClick: () => setAdding((value) => !value), title: '添加扩展仓库' }, adding ? '收起扩展仓库' : '+ 添加扩展仓库'),
+              h('span', { style: { color: 'var(--dsw-alias-label-secondary, #666)', fontSize: '12px' } }, '扩展仓库可自由增删；三个内置仓库固定保留')),
+            adding ? h('div', { style: fieldsStyle },
+              h('label', { style: fieldStyle }, h('span', null, 'ID'), h('input', { style: inputStyle, value: draft.id, placeholder: 'custom-id', 'aria-label': '新仓库 ID', onChange: (event) => setDraft({ ...draft, id: event.target.value }) })),
+              h('label', { style: fieldStyle }, h('span', null, '名称'), h('input', { style: inputStyle, value: draft.name, placeholder: '扩展仓库', 'aria-label': '新仓库名称', onChange: (event) => setDraft({ ...draft, name: event.target.value }) })),
+              h('label', { style: fieldStyle }, h('span', null, '路径'), h('input', { style: inputStyle, value: draft.path, placeholder: 'C:\\absolute\\path', 'aria-label': '新仓库路径', onChange: (event) => setDraft({ ...draft, path: event.target.value }) })),
+              h('label', { style: fieldStyle }, h('span', null, 'Git 仓库地址'), h('input', { style: inputStyle, value: draft.gitUrl, placeholder: '可选 Git 地址', 'aria-label': '新仓库 Git 地址', onChange: (event) => setDraft({ ...draft, gitUrl: event.target.value }) })),
+              h('div', { style: { display: 'flex', justifyContent: 'flex-end' } }, h('button', { type: 'button', style: surfaceStyles.button, title: '添加扩展仓库', onClick: add }, '添加'))) : null),
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+            message ? h('span', { role: 'status', style: { color: 'var(--dsw-alias-label-secondary, #666)', fontSize: '12px' } }, message) : h('span'),
+            h('button', { type: 'button', style: surfaceStyles.button, title: '恢复三个内置仓库，保留扩展仓库', onClick: restore }, '恢复内置仓库'))))
     }
 
     function PluginInventoryTab() {
@@ -7360,46 +7588,6 @@ window.__ModuleLoader__.load({
       observer.observe(document.body, { childList: true, subtree: true, characterData: true })
       scan()
       return () => observer.disconnect()
-    }
-
-    function LeftSurfaceActions({ wide }) {
-      const [, refresh] = React.useState(0)
-      const navRef = React.useRef(null)
-      const showLabels = wide !== false
-      const leftEntries = entries.filter((entry) => entry.placement === 'left')
-      if (!leftEntries.length) return null
-      return h('nav', {
-        ref: navRef,
-        'data-taskhive-sidebar-plugins': 'active',
-        'data-plugin-labels-visible': showLabels ? 'true' : 'false',
-        'aria-label': 'TaskHive 插件',
-        style: { display: 'grid', width: showLabels ? '180px' : '31px', minWidth: showLabels ? '180px' : '31px', maxWidth: 'min(220px, 100%)', gap: '4px', padding: '6px 0', overflow: 'visible', zIndex: 2 }
-      }, leftEntries.map((entry) => h('button', {
-        key: entry.id,
-        type: 'button',
-        title: entry.title,
-        'data-sidebar-plugin-id': entry.pluginId || entry.id,
-        draggable: true,
-        onDragStart: (event) => { event.dataTransfer?.setData('text/plain', entry.pluginId || entry.id) },
-        onDragOver: (event) => event.preventDefault(),
-        onDrop: async (event) => {
-          event.preventDefault()
-          const dragged = event.dataTransfer?.getData('text/plain')
-          const target = entry.pluginId || entry.id
-          if (!dragged || dragged === target) return
-          const ordered = [...entries]
-          const from = ordered.findIndex((item) => (item.pluginId || item.id) === dragged)
-          const to = ordered.findIndex((item) => (item.pluginId || item.id) === target)
-          if (from < 0 || to < 0) return
-          const [moved] = ordered.splice(from, 1)
-          ordered.splice(to, 0, moved)
-          entries = ordered
-          await Promise.all(ordered.map((item, index) => window.taskhive?.setPluginOrder?.({ id: item.pluginId || item.id, order: index })))
-          refresh((value) => value + 1)
-        },
-        onClick: () => openSurface(entry.id),
-        style: { appearance: 'none', border: '0', display: 'flex', alignItems: 'center', gap: showLabels ? '10px' : '0', width: showLabels ? '180px' : '31px', minWidth: 0, minHeight: '42px', marginLeft: '-3px', padding: '6px 9px', borderRadius: '9px', color: 'var(--dsw-alias-label-primary, #17211f)', background: 'transparent', font: 'inherit', cursor: 'pointer', textAlign: 'left', overflow: 'hidden' }
-      }, surfaceIcon(entry.id), h('span', { 'data-plugin-label': entry.pluginId || entry.id, style: { display: showLabels ? 'block' : 'none', flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '13px' } }, entry.title))))
     }
 
     function installWorkspaceGeometryBridge() {
@@ -7799,7 +7987,7 @@ window.__ModuleLoader__.load({
     ]
     const kbCategoryOf = (card) => {
       const explicit = String((card && card.category) || '').trim()
-      if (explicit) return explicit
+      if (explicit && explicit !== '未分类') return explicit
       // T152：分类要先跑 8 条正则 + 拼全文，而它每帧会被多张卡各调用 2–3 次。
       // 按 (id, updatedAt) 缓存结果 —— 内容不变就不重复跑正则。
       const key = `${(card && card.id) || ''}:${(card && card.updatedAt) || ''}`
@@ -7813,7 +8001,7 @@ window.__ModuleLoader__.load({
       for (const [re, rule] of KB_AUTO_RULES) { if (re.test(text)) { name = rule; break } }
       if (!name) {
         const label = tags.map((t) => t.trim()).find((t) => t && t.length <= 12 && /[\u4e00-\u9fa5]/.test(t))
-        name = label || '未分类'
+        name = label || ''
       }
       if (kbCategoryCache.size > 4000) kbCategoryCache.clear()
       kbCategoryCache.set(key, name)
@@ -8013,10 +8201,10 @@ window.__ModuleLoader__.load({
 [data-taskhive-knowledge]{
   --kb-ink:#1f2328; --kb-ink-2:#5c6470; --kb-ink-3:#8b919b;
   --kb-line:rgba(24,26,30,.14); --kb-line-2:rgba(24,26,30,.08);
-  --kb-cell:#f7f8fa; --kb-r:14px; --kb-rs:10px;
+  --kb-cell:#f7f8fa; --kb-surface:#fff; --kb-r:14px; --kb-rs:10px;
   display:grid;gap:16px;padding:18px 20px 30px;
   font-family:Inter,"Microsoft YaHei",system-ui,sans-serif;
-  color:var(--kb-ink);background:#fff;box-sizing:border-box;max-height:100%;overflow:auto;align-content:start;
+  color:var(--kb-ink);background:var(--kb-surface,#fff);box-sizing:border-box;max-height:100%;overflow:auto;align-content:start;
 }
 [data-taskhive-knowledge] *{box-sizing:border-box}
 [data-taskhive-knowledge] button,[data-taskhive-knowledge] input,[data-taskhive-knowledge] select{font:inherit}
@@ -8027,15 +8215,15 @@ window.__ModuleLoader__.load({
 [data-taskhive-knowledge] .tk-brand-mark{width:42px;height:42px;flex:0 0 auto;border-radius:12px;display:grid;place-items:center;color:#fff;background:linear-gradient(150deg,#4f7fe0,#3b6fd4)}
 [data-taskhive-knowledge] .tk-title{margin:0;font-size:18px;font-weight:680;color:var(--kb-ink)}
 [data-taskhive-knowledge] .tk-sub{margin:3px 0 0;font-size:12.5px;color:var(--kb-ink-2)}
-[data-taskhive-knowledge] .tk-hero-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-[data-taskhive-knowledge] .tk-search{display:flex;align-items:center;gap:7px;min-width:230px;flex:1 1 250px;max-width:340px;height:36px;padding:0 11px;border-radius:11px;border:1px solid var(--kb-line);background:#fff;color:var(--kb-ink-3)}
+[data-taskhive-knowledge] .tk-hero-actions{display:flex;gap:8px;align-items:center;flex-wrap:nowrap;min-width:0}
+[data-taskhive-knowledge] .tk-search{display:flex;align-items:center;gap:7px;min-width:120px;flex:1 1 180px;max-width:340px;height:36px;padding:0 11px;border-radius:11px;border:1px solid var(--kb-line);background:var(--kb-surface,#fff);color:var(--kb-ink-3)}
 [data-taskhive-knowledge] .tk-search:focus-within{border-color:#3b6fd4;box-shadow:0 0 0 3px rgba(59,111,212,.14)}
 [data-taskhive-knowledge] .tk-search input{flex:1 1 auto;min-width:0;border:0;outline:0;background:transparent;color:var(--kb-ink);font-size:13px}
 [data-taskhive-knowledge] .tk-search input::placeholder{color:var(--kb-ink-3)}
 
 /* ── 指标 ───────────────────────────────────────────────── */
 [data-taskhive-knowledge] .tk-stats{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(136px,1fr))}
-[data-taskhive-knowledge] .tk-stat{position:relative;display:grid;gap:2px;padding:12px 14px 12px 16px;border-radius:12px;border:1px solid var(--kb-line-2);background:#fff;text-align:left;cursor:pointer;overflow:hidden;transition:box-shadow .12s ease,border-color .12s ease}
+[data-taskhive-knowledge] .tk-stat{position:relative;display:grid;gap:2px;padding:12px 14px 12px 16px;border-radius:12px;border:1px solid var(--kb-line-2);background:var(--kb-surface,#fff);text-align:left;cursor:pointer;overflow:hidden;transition:box-shadow .12s ease,border-color .12s ease}
 [data-taskhive-knowledge] .tk-stat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--tone,#3b6fd4)}
 [data-taskhive-knowledge] .tk-stat:hover{box-shadow:0 6px 16px rgba(24,26,30,.08);border-color:var(--kb-line)}
 [data-taskhive-knowledge] .tk-stat-n{font-size:21px;font-weight:680;line-height:1.1;font-variant-numeric:tabular-nums}
@@ -8045,16 +8233,16 @@ window.__ModuleLoader__.load({
 [data-taskhive-knowledge] .tk-controls{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 [data-taskhive-knowledge] .tk-tabs{display:flex;gap:4px;flex-wrap:wrap;padding:3px;border-radius:12px;background:var(--kb-cell);border:1px solid var(--kb-line-2)}
 [data-taskhive-knowledge] .tk-tab{appearance:none;display:inline-flex;align-items:center;gap:6px;border:1px solid transparent;background:transparent;color:var(--kb-ink-2);font-size:12.5px;font-weight:560;padding:6px 12px;border-radius:9px;cursor:pointer}
-[data-taskhive-knowledge] .tk-tab:hover{background:#fff;color:var(--kb-ink)}
-[data-taskhive-knowledge] .tk-tab.is-on{background:#fff;color:var(--kb-ink);border-color:var(--kb-line);box-shadow:0 1px 3px rgba(24,26,30,.08)}
+[data-taskhive-knowledge] .tk-tab:hover{background:var(--kb-surface,#fff);color:var(--kb-ink)}
+[data-taskhive-knowledge] .tk-tab.is-on{background:var(--kb-surface,#fff);color:var(--kb-ink);border-color:var(--kb-line);box-shadow:0 1px 3px rgba(24,26,30,.08)}
 [data-taskhive-knowledge] .tk-tab-n{font-size:11px;color:var(--kb-ink-3);font-variant-numeric:tabular-nums}
 [data-taskhive-knowledge] .tk-sort{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--kb-ink-2)}
-[data-taskhive-knowledge] .tk-select{height:32px;padding:0 9px;border-radius:9px;border:1px solid var(--kb-line);background:#fff;color:var(--kb-ink);font-size:12px}
+[data-taskhive-knowledge] .tk-select{height:32px;padding:0 9px;border-radius:9px;border:1px solid var(--kb-line);background:var(--kb-surface,#fff);color:var(--kb-ink);font-size:12px}
 
 /* ── 书架：书本封面 ─────────────────────────────────────── */
 [data-taskhive-knowledge] .tk-covers{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(196px,1fr))}
 [data-taskhive-knowledge] .tk-cover{appearance:none;position:relative;display:grid;grid-template-columns:22px minmax(0,1fr);text-align:left;padding:0;border-radius:4px 12px 12px 4px;
-  border:1px solid var(--kb-line-2);background:#fff;cursor:pointer;overflow:hidden;box-shadow:0 3px 10px rgba(24,26,30,.07);transition:transform .16s ease,box-shadow .16s ease}
+  border:1px solid var(--kb-line-2);background:var(--kb-surface,#fff);cursor:pointer;overflow:hidden;box-shadow:0 3px 10px rgba(24,26,30,.07);transition:transform .16s ease,box-shadow .16s ease}
 [data-taskhive-knowledge] .tk-cover:hover{transform:translateY(-4px);box-shadow:0 14px 26px -10px rgba(24,26,30,.30)}
 [data-taskhive-knowledge] .tk-cover-spine{background:linear-gradient(180deg,rgba(0,0,0,0) 0%,rgba(0,0,0,.22) 100%),var(--spine,#3b6fd4)}
 [data-taskhive-knowledge] .tk-cover-body{display:grid;gap:7px;padding:14px 14px 12px;min-width:0}
@@ -8066,16 +8254,16 @@ window.__ModuleLoader__.load({
 /* T144：书本自定义（书名 / 颜色） */
 [data-taskhive-knowledge] .tk-cover-wrap{position:relative;display:grid;align-content:start}
 [data-taskhive-knowledge] .tk-cover-edit{position:absolute;top:8px;right:8px;width:26px;height:26px;display:grid;place-items:center;padding:0;
-  border-radius:8px;border:1px solid var(--kb-line);background:#fff;color:var(--kb-ink-3);cursor:pointer;opacity:0;transition:opacity .14s ease,color .14s ease}
+  border-radius:8px;border:1px solid var(--kb-line);background:var(--kb-surface,#fff);color:var(--kb-ink-3);cursor:pointer;opacity:0;transition:opacity .14s ease,color .14s ease}
 [data-taskhive-knowledge] .tk-cover-wrap:hover .tk-cover-edit,[data-taskhive-knowledge] .tk-cover-edit:focus{opacity:1}
 [data-taskhive-knowledge] .tk-cover-edit:hover{color:var(--kb-ink);border-color:var(--kb-line)}
-[data-taskhive-knowledge] .tk-bookedit{display:grid;gap:9px;padding:11px;margin-top:9px;border:1px solid var(--kb-line);border-radius:12px;background:#fff;box-shadow:0 10px 24px -12px rgba(24,26,30,.35)}
+[data-taskhive-knowledge] .tk-bookedit{display:grid;gap:9px;padding:11px;margin-top:9px;border:1px solid var(--kb-line);border-radius:12px;background:var(--kb-surface,#fff);box-shadow:0 10px 24px -12px rgba(24,26,30,.35)}
 [data-taskhive-knowledge] .tk-swatches{display:flex;gap:6px;flex-wrap:wrap}
 [data-taskhive-knowledge] .tk-swatch{width:20px;height:20px;padding:0;border-radius:6px;border:2px solid transparent;background:var(--c,#3b6fd4);cursor:pointer}
 [data-taskhive-knowledge] .tk-swatch.is-on{border-color:var(--kb-ink)}
 [data-taskhive-knowledge] .tk-swatch:hover{transform:scale(1.08)}
 /* T152：单一目录选择器（替代每卡一个 <select>） */
-[data-taskhive-knowledge] .tk-picker{display:grid;gap:10px;padding:12px 14px;border:1px solid var(--kb-line);border-radius:12px;background:#fff;box-shadow:0 12px 28px -14px rgba(24,26,30,.35)}
+[data-taskhive-knowledge] .tk-picker{display:grid;gap:10px;padding:12px 14px;border:1px solid var(--kb-line);border-radius:12px;background:var(--kb-surface,#fff);box-shadow:0 12px 28px -14px rgba(24,26,30,.35)}
 [data-taskhive-knowledge] .tk-picker-head{display:flex;gap:8px;align-items:center;font-size:12.5px;font-weight:600}
 [data-taskhive-knowledge] .tk-picker-list{display:flex;gap:6px;flex-wrap:wrap}
 [data-taskhive-knowledge] .tk-picker-new{display:flex;gap:6px;align-items:center}
@@ -8083,9 +8271,9 @@ window.__ModuleLoader__.load({
 /* ── 书本详情：目录 + 章节 ──────────────────────────────── */
 [data-taskhive-knowledge] .tk-bookbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 [data-taskhive-knowledge] .tk-booktitle{font-size:15px;font-weight:660}
-[data-taskhive-knowledge] .tk-toc{display:grid;gap:0;border:1px solid var(--kb-line-2);border-radius:12px;overflow:hidden;background:#fff}
+[data-taskhive-knowledge] .tk-toc{display:grid;gap:0;border:1px solid var(--kb-line-2);border-radius:12px;overflow:hidden;background:var(--kb-surface,#fff)}
 [data-taskhive-knowledge] .tk-toc-head{padding:9px 13px;font-size:12px;font-weight:620;color:var(--kb-ink-2);background:var(--kb-cell);border-bottom:1px solid var(--kb-line-2)}
-[data-taskhive-knowledge] .tk-toc-item{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;padding:8px 13px;border:0;border-bottom:1px solid var(--kb-line-2);background:#fff;cursor:pointer;color:var(--kb-ink)}
+[data-taskhive-knowledge] .tk-toc-item{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;padding:8px 13px;border:0;border-bottom:1px solid var(--kb-line-2);background:var(--kb-surface,#fff);cursor:pointer;color:var(--kb-ink)}
 [data-taskhive-knowledge] .tk-toc-item:last-child{border-bottom:0}
 [data-taskhive-knowledge] .tk-toc-item:hover{background:var(--kb-cell)}
 [data-taskhive-knowledge] .tk-toc-num{flex:0 0 auto;font-size:11px;color:var(--kb-ink-3);font-variant-numeric:tabular-nums;min-width:18px}
@@ -8093,14 +8281,14 @@ window.__ModuleLoader__.load({
 [data-taskhive-knowledge] .tk-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(268px,1fr));align-items:start}
 
 /* ── 卡片（章节） ───────────────────────────────────────── */
-[data-taskhive-knowledge] .tk-card{position:relative;display:grid;grid-template-columns:6px minmax(0,1fr);border-radius:12px;overflow:hidden;background:#fff;border:1px solid var(--kb-line-2);box-shadow:0 2px 6px rgba(24,26,30,.06);scroll-margin-top:12px;transition:box-shadow .14s ease,transform .14s ease}
+[data-taskhive-knowledge] .tk-card{content-visibility:auto;contain-intrinsic-size:auto 120px;position:relative;display:grid;grid-template-columns:6px minmax(0,1fr);border-radius:12px;overflow:hidden;background:var(--kb-surface,#fff);border:1px solid var(--kb-line-2);box-shadow:0 2px 6px rgba(24,26,30,.06);scroll-margin-top:12px;transition:box-shadow .14s ease,transform .14s ease}
 [data-taskhive-knowledge] .tk-card:hover{transform:translateY(-2px);box-shadow:0 10px 22px -10px rgba(24,26,30,.28)}
 [data-taskhive-knowledge] .tk-card:target{border-color:#3b6fd4}
 [data-taskhive-knowledge] .tk-card-spine{background:var(--spine,#3b6fd4)}
 [data-taskhive-knowledge] .tk-card-inner{display:grid;gap:8px;padding:12px 13px;min-width:0}
 [data-taskhive-knowledge] .tk-card-top{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}
 [data-taskhive-knowledge] .tk-card-name{font-size:13.5px;font-weight:640;line-height:1.4;word-break:break-word;min-width:0}
-[data-taskhive-knowledge] .tk-chip{flex:0 0 auto;font-size:10.5px;font-weight:560;padding:2px 8px;border-radius:999px;border:1px solid var(--kb-line);color:var(--kb-ink-2);background:#fff}
+[data-taskhive-knowledge] .tk-chip{flex:0 0 auto;font-size:10.5px;font-weight:560;padding:2px 8px;border-radius:999px;border:1px solid var(--kb-line);color:var(--kb-ink-2);background:var(--kb-surface,#fff)}
 [data-taskhive-knowledge] .tk-chip.is-ok{border-color:rgba(34,150,94,.35);color:#1a7f4b}
 [data-taskhive-knowledge] .tk-chip.is-warn{border-color:rgba(180,120,20,.35);color:#946310}
 [data-taskhive-knowledge] .tk-chip.is-bad{border-color:rgba(179,38,30,.30);color:#a92b23}
@@ -8109,7 +8297,7 @@ window.__ModuleLoader__.load({
 [data-taskhive-knowledge] .tk-use{font-size:12.5px;line-height:1.55;color:var(--kb-ink-2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 [data-taskhive-knowledge] .tk-body{font-size:12.5px;line-height:1.6;color:var(--kb-ink-2);white-space:pre-wrap;word-break:break-word;max-height:230px;overflow:auto;padding:10px 11px;border-radius:9px;background:var(--kb-cell);border:1px solid var(--kb-line-2)}
 [data-taskhive-knowledge] .tk-actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
-[data-taskhive-knowledge] .tk-btn{appearance:none;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--kb-line);background:#fff;color:var(--kb-ink);font-size:12px;font-weight:560;padding:5px 11px;border-radius:9px;cursor:pointer}
+[data-taskhive-knowledge] .tk-btn{appearance:none;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--kb-line);background:var(--kb-surface,#fff);color:var(--kb-ink);font-size:12px;font-weight:560;padding:5px 11px;border-radius:9px;cursor:pointer;white-space:nowrap;flex:0 0 auto}
 [data-taskhive-knowledge] .tk-btn:hover:not(:disabled){border-color:rgba(59,111,212,.45);box-shadow:0 2px 8px rgba(59,111,212,.14)}
 [data-taskhive-knowledge] .tk-btn:disabled{opacity:.45;cursor:default}
 [data-taskhive-knowledge] .tk-btn.is-primary{border-color:transparent;background:#3b6fd4;color:#fff}
@@ -8117,7 +8305,7 @@ window.__ModuleLoader__.load({
 [data-taskhive-knowledge] .tk-btn.is-quiet{border-color:transparent;color:var(--kb-ink-3)}
 [data-taskhive-knowledge] .tk-btn.is-quiet:hover:not(:disabled){color:var(--kb-ink)}
 [data-taskhive-knowledge] .tk-move{display:inline-flex;gap:5px;align-items:center}
-[data-taskhive-knowledge] .tk-move-input{height:30px;width:120px;padding:0 8px;border-radius:8px;border:1px solid var(--kb-line);background:#fff;font-size:12px}
+[data-taskhive-knowledge] .tk-move-input{height:30px;width:120px;padding:0 8px;border-radius:8px;border:1px solid var(--kb-line);background:var(--kb-surface,#fff);font-size:12px}
 [data-taskhive-knowledge] .tk-link{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:580;color:#2f5fc4;text-decoration:none;padding:4px 7px;border-radius:8px}
 [data-taskhive-knowledge] .tk-link:hover{background:rgba(59,111,212,.09)}
 
@@ -8140,7 +8328,7 @@ window.__ModuleLoader__.load({
 
 /* ── T146 文档：点开"文档"后铺满整个插件面板，像 Word 一样阅读 ───────── */
 [data-taskhive-knowledge] .tk-doc{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:14px 16px;border-radius:12px;cursor:pointer;
-  border:1px solid var(--kb-line);background:#fff;box-shadow:0 2px 8px rgba(24,26,30,.06);transition:box-shadow .14s ease,transform .14s ease}
+  border:1px solid var(--kb-line);background:var(--kb-surface,#fff);box-shadow:0 2px 8px rgba(24,26,30,.06);transition:box-shadow .14s ease,transform .14s ease}
 [data-taskhive-knowledge] .tk-doc:hover{transform:translateY(-2px);box-shadow:0 12px 24px -10px rgba(24,26,30,.28)}
 [data-taskhive-knowledge] .tk-doc-icon{width:38px;height:38px;flex:0 0 auto;border-radius:10px;display:grid;place-items:center;color:#fff;background:linear-gradient(150deg,#4f7fe0,#3b6fd4)}
 [data-taskhive-knowledge] .tk-doc-body{display:grid;gap:3px;min-width:0}
@@ -8149,7 +8337,7 @@ window.__ModuleLoader__.load({
 [data-taskhive-knowledge] .tk-reader{display:grid;gap:14px}
 [data-taskhive-knowledge] .tk-reader-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--kb-line-2)}
 [data-taskhive-knowledge] .tk-reader-title{font-size:15px;font-weight:660}
-[data-taskhive-knowledge] .tk-paper{width:100%;max-width:820px;margin:0 auto;background:#fff;border:1px solid var(--kb-line-2);border-radius:10px;
+[data-taskhive-knowledge] .tk-paper{width:100%;max-width:820px;margin:0 auto;background:var(--kb-surface,#fff);border:1px solid var(--kb-line-2);border-radius:10px;
   padding:38px 44px 52px;box-shadow:0 10px 30px -18px rgba(24,26,30,.35)}
 [data-taskhive-knowledge] .tk-paper-title{margin:0 0 6px;font-size:26px;line-height:1.3;font-weight:700;letter-spacing:.01em}
 [data-taskhive-knowledge] .tk-paper-sub{margin:0 0 22px;padding-bottom:14px;border-bottom:2px solid var(--kb-line-2);font-size:12.5px;color:var(--kb-ink-3)}
@@ -8176,7 +8364,7 @@ window.__ModuleLoader__.load({
 [data-taskhive-knowledge] .tk-reader-layout.is-nav-off{grid-template-columns:minmax(0,1fr)}
 [data-taskhive-knowledge] .tk-reader-main{min-width:0}
 [data-taskhive-knowledge] .tk-nav{display:grid;gap:8px;position:sticky;top:0;max-height:calc(100vh - 156px);overflow:auto;
-  padding:10px 10px 12px;border:1px solid var(--kb-line-2);border-radius:12px;background:#fff;box-shadow:0 2px 8px rgba(24,26,30,.06)}
+  padding:10px 10px 12px;border:1px solid var(--kb-line-2);border-radius:12px;background:var(--kb-surface,#fff);box-shadow:0 2px 8px rgba(24,26,30,.06)}
 [data-taskhive-knowledge] .tk-nav-head{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:0 2px 8px;border-bottom:1px solid var(--kb-line-2);font-size:12px;font-weight:640;color:var(--kb-ink-2)}
 [data-taskhive-knowledge] .tk-nav-list{display:grid;gap:1px}
 [data-taskhive-knowledge] .tk-nav-row{display:flex;gap:2px;align-items:center;min-width:0;border-radius:8px;box-shadow:inset 2px 0 0 transparent}
@@ -8206,7 +8394,7 @@ window.__ModuleLoader__.load({
 }
 [data-taskhive-knowledge] .tk-reader-layout.is-nav-off .tk-nav{display:none}
 /* ── T166 导入预检面板（复用顶部既有操作区，不新开按钮区）──────────────── */
-[data-taskhive-knowledge] .tk-importer{display:grid;gap:10px;padding:13px 15px;border:1px solid var(--kb-line);border-radius:12px;background:#fff;box-shadow:0 12px 28px -14px rgba(24,26,30,.35)}
+[data-taskhive-knowledge] .tk-importer{display:grid;gap:10px;padding:13px 15px;border:1px solid var(--kb-line);border-radius:12px;background:var(--kb-surface,#fff);box-shadow:0 12px 28px -14px rgba(24,26,30,.35)}
 [data-taskhive-knowledge] .tk-importer-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:13px;font-weight:640}
 [data-taskhive-knowledge] .tk-importer-sub{font-size:11.5px;color:var(--kb-ink-3);word-break:break-all}
 [data-taskhive-knowledge] .tk-import-grid{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(148px,1fr))}
@@ -8217,20 +8405,117 @@ window.__ModuleLoader__.load({
 [data-taskhive-knowledge] .tk-radio input{margin:2px 0 0}
 [data-taskhive-knowledge] .tk-radio span{display:grid;gap:1px}
 [data-taskhive-knowledge] .tk-radio em{font-style:normal;font-size:11.5px;color:var(--kb-ink-3)}
-[data-taskhive-knowledge] .tk-warn{font-size:12.5px;line-height:1.55;padding:10px 12px;border-radius:10px;border:1px solid rgba(180,120,20,.35);background:#fff9ec;color:#8a5a12}
+[data-taskhive-knowledge] .tk-warn{font-size:12.5px;line-height:1.55;padding:10px 12px;border-radius:10px;border:1px solid rgba(180,120,20,.35);background:var(--kb-surface,#fff)9ec;color:#8a5a12}
 [data-taskhive-knowledge] .tk-preview-list{margin:0;padding-left:18px;display:grid;gap:3px;font-size:11.5px;color:var(--kb-ink-2)}
 /* ── T166b 按书导出 / 导入：书的多选列表（全选 / 反选 / 搜索）───────────── */
 [data-taskhive-knowledge] .tk-bookpick{display:grid;gap:8px}
 [data-taskhive-knowledge] .tk-bookpick-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 [data-taskhive-knowledge] .tk-bookpick-title{font-size:12.5px;font-weight:620;color:var(--kb-ink-2)}
-[data-taskhive-knowledge] .tk-bookpick-search{flex:1 1 160px;min-width:140px;height:30px;padding:0 9px;border-radius:8px;border:1px solid var(--kb-line);background:#fff;font-size:12px;color:var(--kb-ink)}
+[data-taskhive-knowledge] .tk-bookpick-search{flex:1 1 160px;min-width:140px;height:30px;padding:0 9px;border-radius:8px;border:1px solid var(--kb-line);background:var(--kb-surface,#fff);font-size:12px;color:var(--kb-ink)}
 [data-taskhive-knowledge] .tk-bookpick-list{display:grid;gap:1px;max-height:188px;overflow:auto;padding:6px;border:1px solid var(--kb-line-2);border-radius:10px;background:var(--kb-cell)}
 [data-taskhive-knowledge] .tk-bookpick-row{display:flex;gap:8px;align-items:center;padding:4px 7px;border-radius:8px;font-size:12.5px;cursor:pointer}
-[data-taskhive-knowledge] .tk-bookpick-row:hover{background:#fff}
+[data-taskhive-knowledge] .tk-bookpick-row:hover{background:var(--kb-surface,#fff)}
 [data-taskhive-knowledge] .tk-bookpick-row input{margin:0;flex:0 0 auto}
 [data-taskhive-knowledge] .tk-bookpick-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-taskhive-knowledge] .tk-bookpick-n{flex:0 0 auto;font-size:11px;color:var(--kb-ink-3);font-variant-numeric:tabular-nums}
 [data-taskhive-knowledge] .tk-bookpick-empty{padding:10px;text-align:center;font-size:12px;color:var(--kb-ink-3)}
+.tk-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2147483647;max-width:min(560px,calc(100vw - 48px));padding:8px 15px;border-radius:999px;border:1px solid var(--kb-line);background:var(--kb-ink);color:var(--kb-surface);box-shadow:0 10px 30px rgba(0,0,0,.24);font-size:12.5px;line-height:1.4;text-align:center;pointer-events:none;animation:tk-toast-in .18s ease-out;display:flex;align-items:center;justify-content:center;gap:12px}
+.tk-toast-action{pointer-events:auto;border:0;background:transparent;color:#8dc5ff;font:600 12px Inter,"Microsoft YaHei",system-ui,sans-serif;cursor:pointer;padding:1px 0;white-space:nowrap}
+.tk-toast-action:hover{color:#c5e0ff}
+@keyframes tk-toast-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+.tk-card-select{flex:0 0 auto;width:14px;height:14px;margin:2px 0 0;accent-color:#3b6fd4;cursor:pointer}
+.tk-batchbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--kb-line);border-radius:10px;background:var(--kb-cell);font-size:12px}
+.tk-batchbar strong{color:var(--kb-ink)}
+.tk-batchbar .tk-select{height:30px;min-width:110px}
+.tk-card-delete{flex:0 0 auto;width:24px;height:24px;display:grid;place-items:center;padding:0;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--kb-ink-3);cursor:pointer}
+.tk-card-delete:hover{color:#d05a50;border-color:rgba(208,90,80,.35);background:rgba(208,90,80,.08)}
+.tk-cover-merge{position:absolute;top:8px;right:68px;width:26px;height:26px;display:grid;place-items:center;padding:0;border:1px solid var(--kb-line);border-radius:8px;background:var(--kb-surface,#fff);color:var(--kb-ink-3);cursor:pointer;opacity:0;transition:opacity .14s ease,color .14s ease}
+.tk-cover-wrap:hover .tk-cover-merge,.tk-cover-merge:focus{opacity:1}
+.tk-cover.is-drop{outline:2px dashed #3b6fd4;outline-offset:3px;box-shadow:0 0 0 5px rgba(59,111,212,.12)}
+[data-taskhive-knowledge] .tk-card.is-menu-open{overflow:visible;z-index:40;content-visibility:visible}
+[data-taskhive-knowledge] .tk-dir-anchor{position:relative;display:inline-flex}
+[data-taskhive-knowledge] .tk-dir-anchor>.tk-dir-menu{display:none}
+[data-taskhive-knowledge] .tk-dir-menu{position:fixed;left:0;top:0;z-index:200;width:300px;max-height:min(340px,calc(100vh - 80px));overflow:auto;display:grid;gap:8px;padding:11px;border:1px solid var(--kb-line);border-radius:11px;background:var(--kb-surface,#fff);box-shadow:0 16px 36px -12px rgba(24,26,30,.38)}
+[data-taskhive-knowledge] .tk-dir-menu-head{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--kb-ink)}
+[data-taskhive-knowledge] .tk-dir-menu-list{display:grid;gap:6px;max-height:180px;overflow:auto;padding:2px 0}
+[data-taskhive-knowledge] .tk-dir-menu-list .tk-btn{justify-content:flex-start;text-align:left}
+[data-taskhive-knowledge] .tk-move-menu{position:absolute;left:10px;right:10px;top:calc(100% + 6px);z-index:60;display:grid;gap:8px;padding:11px;border:1px solid var(--kb-line);border-radius:11px;background:var(--kb-surface,#fff);box-shadow:0 16px 36px -12px rgba(24,26,30,.38)}
+[data-taskhive-knowledge] .tk-move-menu-head{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--kb-ink)}
+[data-taskhive-knowledge] .tk-move-menu-list{display:grid;gap:6px;max-height:180px;overflow:auto;padding:2px 0}
+[data-taskhive-knowledge] .tk-move-menu-list .tk-btn{justify-content:flex-start;text-align:left}
+.tk-card[draggable="true"]{cursor:grab}
+.tk-picker-search{box-sizing:border-box;width:100%;margin-bottom:8px}
+.tk-cover-merge:hover{color:var(--kb-ink);border-color:var(--kb-line)}
+.tk-cover-delete{position:absolute;top:8px;right:38px;width:26px;height:26px;display:grid;place-items:center;padding:0;border:1px solid var(--kb-line);border-radius:8px;background:var(--kb-surface,#fff);color:var(--kb-ink-3);cursor:pointer;opacity:0;transition:opacity .14s ease,color .14s ease}
+.tk-cover-wrap:hover .tk-cover-delete,.tk-cover-delete:focus{opacity:1}
+.tk-cover-delete:hover{color:#d05a50;border-color:rgba(208,90,80,.35)}
+.tk-btn.is-danger{color:#b14a43;border-color:rgba(208,90,80,.35)}
+.tk-btn.is-danger:hover{background:rgba(208,90,80,.08);border-color:rgba(208,90,80,.5)}
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-cover-delete{background:var(--kb-surface,#1a1f25)}
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-btn.is-danger{color:#ff9b94;border-color:rgba(255,120,110,.35)}
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-chapter-body{color:var(--kb-ink)}
+.tk-reader-tags{display:flex;align-items:center;gap:10px;margin:0 0 16px;font-size:11.5px;color:var(--kb-ink-3)}
+.tk-reader-tags .tk-edit-input{height:32px;max-width:520px}
+.tk-paper-title.is-editing{outline:1px dashed rgba(59,111,212,.55);outline-offset:6px;border-radius:4px}
+.tk-reader-editable{min-height:52vh;white-space:pre-wrap;outline:1px dashed rgba(59,111,212,.45);outline-offset:8px;border-radius:4px}
+.tk-reader-savebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:24px;padding-top:14px;border-top:1px solid var(--kb-line-2);font-size:12px;color:var(--kb-ink-3)}
+.tk-reader-savebar .tk-btn{margin-left:0}
+.tk-reader-edit{display:grid;gap:12px}
+.tk-reader-edit-title{font-size:24px;font-weight:700;height:auto;padding:10px 12px}
+.tk-reader-edit-body{min-height:58vh;font-size:14px;line-height:1.8}
+.tk-edit-label{display:grid;gap:6px;font-size:12px;color:var(--kb-ink-2)}
+.tk-sync,.tk-quality{display:grid;gap:14px;max-width:760px}
+.tk-sync-status{display:grid;gap:4px;padding:14px;border:1px solid var(--kb-line-2);border-radius:12px;background:var(--kb-cell)}
+.tk-sync-status strong{color:var(--kb-ink)}
+.tk-sync-status span{font-size:12px;color:var(--kb-ink-2)}
+.tk-sync-field{display:grid;gap:6px;font-size:12px;color:var(--kb-ink-2)}
+.tk-sync-hint{margin:0;font-size:12px;line-height:1.55;color:var(--kb-ink-3)}
+.tk-quality-block{display:grid;gap:8px;padding:14px;border:1px solid var(--kb-line-2);border-radius:12px;background:var(--kb-cell)}
+.tk-quality-block>strong{font-size:13px;color:var(--kb-ink)}
+.tk-quality-block>p{margin:0;font-size:12px;color:var(--kb-ink-3)}
+.tk-quality-row{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--kb-ink-2);border-top:1px solid var(--kb-line-2);padding-top:7px}
+.tk-quality-row span:first-child{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-quality-row span:nth-child(2){flex:0 0 auto;color:var(--kb-ink-3)}
+.tk-edit-card{width:min(620px,calc(100vw - 48px));max-height:min(82vh,720px);display:grid;gap:10px;padding:16px;border:1px solid var(--kb-line);border-radius:13px;background:var(--kb-surface,#fff);color:var(--kb-ink);box-shadow:0 22px 60px rgba(0,0,0,.22);overflow:auto}
+.tk-edit-card strong{font-size:14px}
+.tk-edit-card label{display:grid;gap:5px;font-size:12px;color:var(--kb-ink-2)}
+.tk-edit-input,.tk-edit-textarea{box-sizing:border-box;width:100%;border:1px solid var(--kb-line);border-radius:8px;background:var(--kb-surface,#fff);color:var(--kb-ink);font:inherit;padding:8px 9px;outline:none}
+.tk-edit-input{height:34px}
+.tk-edit-textarea{min-height:220px;resize:vertical;line-height:1.6;font-size:13px}
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-paper{background:var(--kb-surface,#1a1f25)}
+.tk-confirm-backdrop{position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;padding:24px;background:rgba(15,17,21,.28)}
+.tk-confirm{width:min(360px,calc(100vw - 48px));display:grid;gap:10px;padding:16px;border:1px solid var(--kb-line);border-radius:13px;background:var(--kb-surface,#fff);color:var(--kb-ink);box-shadow:0 22px 60px rgba(0,0,0,.22)}
+.tk-confirm strong{font-size:14px}
+.tk-confirm p{margin:0;font-size:12.5px;line-height:1.55;color:var(--kb-ink-2)}
+.tk-confirm-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
+.tk-ai-preview{width:min(460px,calc(100vw - 48px));max-height:min(72vh,620px);display:grid;gap:10px;padding:16px;border:1px solid var(--kb-line);border-radius:13px;background:var(--kb-surface,#fff);color:var(--kb-ink);box-shadow:0 22px 60px rgba(0,0,0,.22);overflow:auto}
+.tk-ai-preview strong{font-size:14px}
+.tk-ai-preview p{margin:0;font-size:12.5px;line-height:1.55;color:var(--kb-ink-2)}
+.tk-ai-preview-list{display:grid;gap:5px;max-height:340px;overflow:auto;padding:7px;border:1px solid var(--kb-line-2);border-radius:9px;background:var(--kb-cell)}
+.tk-ai-preview-row{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;padding:4px 5px}
+.tk-ai-preview-row span:last-child{color:var(--kb-ink-3);flex:0 0 auto}
+
+/* ── 深色主题跟随 DSH ───────────────────────────────────── */
+body[data-ds-dark-theme] [data-taskhive-knowledge]{
+  --kb-ink:#e6e8eb; --kb-ink-2:#aeb6c1; --kb-ink-3:#858f9c;
+  --kb-line:rgba(255,255,255,.18); --kb-line-2:rgba(255,255,255,.10);
+  --kb-cell:#20252c; --kb-surface:#1a1f25;
+  background:#151517;
+}
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-notice{color:#7dd3a0;background:#15251c;border-color:rgba(80,190,125,.30)}
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-error{color:#ff9b94;background:#2a1718;border-color:rgba(230,100,90,.30)}
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-warn{color:#f4c46a;background:#2a2315;border-color:rgba(220,170,60,.30)}
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-chip.is-ok{color:#7dd3a0}
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-chip.is-warn{color:#f4c46a}
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-chip.is-bad{color:#ff9b94}
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-cover,
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-stat,
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-card,
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-toc,
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-picker,
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-importer,
+body[data-ds-dark-theme] [data-taskhive-knowledge] .tk-bookedit{box-shadow:0 3px 12px rgba(0,0,0,.35)}
+
 `
 
     function installKnowledgeViewStyle() {
@@ -8270,7 +8555,8 @@ window.__ModuleLoader__.load({
       // T166：目录树的"折叠时朝右"的箭头 + 导出 / 导入
       chevronRight: ['M9.5 6l5.5 6-5.5 6'],
       download: ['M12 4v11', 'M7.5 10.5L12 15l4.5-4.5', 'M4.5 20h15'],
-      upload: ['M12 20V9', 'M7.5 13.5L12 9l4.5 4.5', 'M4.5 4h15']
+      upload: ['M12 20V9', 'M7.5 13.5L12 9l4.5 4.5', 'M4.5 4h15'],
+      trash: ['M5 7h14', 'M10 11v6', 'M14 11v6', 'M7 7l1 13h8l1-13', 'M9 7V4h6v3']
     }
 
     function readKnowledgePayload(value) {
@@ -8308,22 +8594,45 @@ window.__ModuleLoader__.load({
       const [docBook, setDocBook] = React.useState('')
       // T147：AI 整理书架（默认走 DeepSeek 识别内容 → 主题书）；不可用时回退本地规则。
       const [aiBusy, setAiBusy] = React.useState(false)
+      const [aiPlan, setAiPlan] = React.useState(null)
       const [activeBook, setActiveBook] = React.useState('')
       const [sort, setSort] = React.useState('updated')
+      const [statusFilter, setStatusFilter] = React.useState('all')
+      const [syncInfo, setSyncInfo] = React.useState(null)
+      const [syncRemote, setSyncRemote] = React.useState('')
+      const [syncBusy, setSyncBusy] = React.useState(false)
       const [openId, setOpenId] = React.useState('')
+      const [readingCard, setReadingCard] = React.useState('')
       const [busy, setBusy] = React.useState('')
+      const [pendingDelete, setPendingDelete] = React.useState(null)
+      const [selectedCards, setSelectedCards] = React.useState({})
       const [editing, setEditing] = React.useState('')
+      const [editingCard, setEditingCard] = React.useState(null)
       const [draft, setDraft] = React.useState('')
       // T152：只给"当前操作的那一张卡"渲染目录选择器，替代"每张卡一个含全部书名的 <select>"
       //（200 卡 × 20 书 = 4000 个 option，且每次击键全量重建）。
       const [movingCard, setMovingCard] = React.useState('')
+      const [moveQuery, setMoveQuery] = React.useState('')
+      const [dragIds, setDragIds] = React.useState([])
+      const [dirMenuPos, setDirMenuPos] = React.useState(null)
       // T152：渲染上限 —— 大库不再一次性渲染全部卡片（点"显示更多"再加载 60 张）。
       const [limit, setLimit] = React.useState(60)
       const [error, setError] = React.useState('')
       const [notice, setNotice] = React.useState('')
+      const [toastAction, setToastAction] = React.useState(null)
+      const noticeTimer = React.useRef(null)
+      const toastNotice = (text, action = null) => {
+        setNotice(String(text || ''))
+        setToastAction(action || null)
+        if (noticeTimer.current) clearTimeout(noticeTimer.current)
+        if (text) noticeTimer.current = setTimeout(() => { setNotice(''); setToastAction(null) }, action ? 6000 : 2400)
+      }
+      React.useEffect(() => () => { if (noticeTimer.current) clearTimeout(noticeTimer.current) }, [])
+      const [trash, setTrash] = React.useState([])
       // T144：书本自定义（名字 / 颜色）—— 元数据存 knowledge/books.json。
       const [booksMeta, setBooksMeta] = React.useState({})
       const [editingBook, setEditingBook] = React.useState('')
+      const [mergingBook, setMergingBook] = React.useState(null)
       const [bookDraft, setBookDraft] = React.useState({ title: '', color: '' })
       // T166：Word 式目录窗格（左侧可折叠树）。navOverride=null 表示"跟随屏宽默认"
       //（宽屏显示、窄屏隐藏），用户点开关后固定为显式值。
@@ -8342,6 +8651,9 @@ window.__ModuleLoader__.load({
       const [exportPick, setExportPick] = React.useState(null)          // { q, sel } | null
       const [importPick, setImportPick] = React.useState({ q: '', sel: {} })
       const rootRef = React.useRef(null)
+      const readerTitleRef = React.useRef(null)
+      const readerBodyRef = React.useRef(null)
+      const readerTagsRef = React.useRef(null)
 
       React.useEffect(() => { installKnowledgeViewStyle() }, [])
 
@@ -8398,6 +8710,19 @@ window.__ModuleLoader__.load({
             const bookValue = await api.listKnowledgeBooks()
             setBooksMeta((bookValue && bookValue.books) || {})
           }
+          if (typeof api.knowledgeSyncStatus === 'function') {
+            try {
+              const syncValue = await api.knowledgeSyncStatus()
+              setSyncInfo(syncValue || null)
+              setSyncRemote(String(syncValue?.remotePath || ''))
+            } catch { /* status is optional */ }
+          }
+          if (typeof api.listKnowledgeTrash === 'function') {
+            const trashValue = await api.listKnowledgeTrash()
+            setTrash(Array.isArray(trashValue) ? trashValue : [])
+          } else {
+            setTrash([])
+          }
           setError('')
         } catch (err) {
           setError(String((err && err.message) || err))
@@ -8405,6 +8730,48 @@ window.__ModuleLoader__.load({
       }, [])
 
       React.useEffect(() => { void load() }, [load])
+      React.useEffect(() => { setSelectedCards({}) }, [cards, view])
+
+      const runSync = async () => {
+        const api = window.taskhive || {}
+        if (typeof api.knowledgeSync !== 'function') { setError('当前宿主不支持知识库同步'); return }
+        setSyncBusy(true)
+        try {
+          const result = await api.knowledgeSync({ remotePath: syncRemote })
+          setSyncInfo(result || null)
+          await load()
+          toastNotice(result?.state === 'synchronized' ? '知识库已同步' : '同步配置已保存')
+        } catch (err) {
+          setError(String((err && err.message) || err))
+        } finally {
+          setSyncBusy(false)
+        }
+      }
+      const backupNow = async () => {
+        const api = window.taskhive || {}
+        if (typeof api.knowledgeBackup !== 'function') { setError('当前宿主不支持备份'); return }
+        setSyncBusy(true)
+        try {
+          const result = await api.knowledgeBackup()
+          toastNotice(result?.path ? '已备份到：' + result.path : '知识库已备份')
+        } catch (err) {
+          setError(String((err && err.message) || err))
+        } finally {
+          setSyncBusy(false)
+        }
+      }
+
+      const restoreTrashItem = async (trashId) => {
+        const api = window.taskhive || {}
+        if (!trashId || typeof api.restoreKnowledgeTrash !== 'function') return
+        try {
+          await api.restoreKnowledgeTrash(trashId)
+          await load()
+          toastNotice('已恢复')
+        } catch (err) {
+          setError(String((err && err.message) || err))
+        }
+      }
 
       // T141 修复：宿主只接受 `approve` / `reject`（见 repositories/manager.js:54）。
       // 之前传 'accept' → 抛「审核结果必须是 approve 或 reject」= 用户看到的"通过无效报错"。
@@ -8412,11 +8779,11 @@ window.__ModuleLoader__.load({
         const api = window.taskhive || {}
         if (typeof api.reviewKnowledgeCard !== 'function') return
         setBusy(id)
-        setNotice('')
+        toastNotice('')
         try {
           await api.reviewKnowledgeCard({ id, decision: decision === 'approve' ? 'approve' : 'reject' })
           await load()
-          setNotice(decision === 'approve' ? '已通过，自动归入书本' : '已驳回')
+          toastNotice(decision === 'approve' ? '已通过，自动归入书本' : '已驳回')
         } catch (err) {
           setError(String((err && err.message) || err))
         } finally {
@@ -8425,6 +8792,34 @@ window.__ModuleLoader__.load({
       }
 
       // 用户自己整理目录：把卡片移动到指定目录（或新建目录）。
+      const moveCardsToCategory = async (ids, category) => {
+        const api = window.taskhive || {}
+        const list = (Array.isArray(ids) ? ids : []).filter(Boolean)
+        if (!list.length || !category) return
+        setBusy('drag-move')
+        try {
+          await api.setKnowledgeCardsCategory({ ids: list, category })
+          await load()
+          toastNotice(`已移动 ${list.length} 张卡片到《${category}》`)
+        } catch (err) {
+          setError(String((err && err.message) || err))
+        } finally {
+          setBusy('')
+          setDragIds([])
+        }
+      }
+      React.useEffect(() => {
+        if (!movingCard) return undefined
+        const close = (event) => {
+          const target = event.target
+          if (target && target.closest && (target.closest('.tk-dir-menu') || target.closest('.tk-dir-anchor'))) return
+          setMovingCard(''); setMoveQuery('')
+        }
+        const key = (event) => { if (event.key === 'Escape') { setMovingCard(''); setMoveQuery('') } }
+        document.addEventListener('mousedown', close)
+        window.addEventListener('keydown', key)
+        return () => { document.removeEventListener('mousedown', close); window.removeEventListener('keydown', key) }
+      }, [movingCard])
       const setCategory = async (card, category) => {
         const api = window.taskhive || {}
         if (typeof api.setKnowledgeCardCategory !== 'function' && typeof api.setKnowledgeCardsCategory !== 'function') { setError('当前宿主不支持修改目录'); return }
@@ -8433,9 +8828,81 @@ window.__ModuleLoader__.load({
           if (typeof api.setKnowledgeCardsCategory === 'function') await api.setKnowledgeCardsCategory({ ids: [card.id], category })
           else await api.setKnowledgeCardCategory({ id: card.id, category })
           await load()
-          setNotice(category ? `已移动到《${category}》` : '已恢复自动分类')
+          toastNotice(category ? `已移动到《${category}》` : '已恢复自动分类')
           setEditing('')
           setDraft('')
+        } catch (err) {
+          setError(String((err && err.message) || err))
+        } finally {
+          setBusy('')
+        }
+      }
+
+      // 删除使用页面内确认条，不用原生 alert/confirm（宿主约定禁止原生弹窗）。
+      const askDeleteCard = (card) => {
+        const api = window.taskhive || {}
+        if (typeof api.deleteKnowledgeCard !== 'function') { setError('当前宿主不支持删除卡片'); return }
+        setPendingDelete({ kind: 'card', id: card.id, title: kbTitleOf(card) })
+      }
+      const askDeleteBook = (name) => {
+        const api = window.taskhive || {}
+        if (typeof api.deleteKnowledgeBook !== 'function') { setError('当前宿主不支持删除书本'); return }
+        const ids = (booksMap.get(name) || []).map((card) => String(card.id))
+        setPendingDelete({ kind: 'book', name, ids })
+      }
+      const confirmDelete = async () => {
+        const target = pendingDelete
+        if (!target) return
+        const api = window.taskhive || {}
+        setPendingDelete(null)
+        if (target.kind === 'cards') {
+          setBusy('del:batch')
+          try {
+            const result = await api.deleteKnowledgeCards(target.ids || [])
+            await load()
+            setSelectedCards({})
+            toastNotice(`已删除 ${(result && result.moved) || 0} 张卡片，可撤销`, result?.trashId ? { label: '撤销', onClick: () => { void restoreTrashItem(result.trashId) } } : null)
+          } catch (err) {
+            setError(String((err && err.message) || err))
+          } finally {
+            setBusy('')
+          }
+          return
+        }
+        if (target.kind === 'trash') {
+          setBusy(`purge:${target.trashId}`)
+          try {
+            await api.purgeKnowledgeTrash(target.trashId)
+            await load()
+            toastNotice('已永久删除')
+          } catch (err) {
+            setError(String((err && err.message) || err))
+          } finally {
+            setBusy('')
+          }
+          return
+        }
+        if (target.kind === 'card') {
+          setBusy(`del:${target.id}`)
+          try {
+            const result = await api.deleteKnowledgeCard(target.id)
+            await load()
+            if (openId === target.id) setOpenId('')
+            if (movingCard === target.id) setMovingCard('')
+            toastNotice('已删除卡片，可撤销', result?.trashId ? { label: '撤销', onClick: () => { void restoreTrashItem(result.trashId) } } : null)
+          } catch (err) {
+            setError(String((err && err.message) || err))
+          } finally {
+            setBusy('')
+          }
+          return
+        }
+        setBusy(`delbook:${target.name}`)
+        try {
+          const result = await api.deleteKnowledgeBook(target.name, target.ids || [])
+          await load()
+          if (activeBook === target.name) { setActiveBook(''); setView('shelf') }
+          toastNotice(`已删除《${target.name}》，可撤销`, result?.trashId ? { label: '撤销', onClick: () => { void restoreTrashItem(result.trashId) } } : null)
         } catch (err) {
           setError(String((err && err.message) || err))
         } finally {
@@ -8450,12 +8917,29 @@ window.__ModuleLoader__.load({
         setEditingBook(name)
         setBookDraft({ title: name, color: (booksMeta[name] && booksMeta[name].color) || '' })
       }
+      const startMergeBook = (from) => setMergingBook({ from, to: '' })
+      const applyMergeBook = async () => {
+        if (!mergingBook || !mergingBook.to) return
+        const api = window.taskhive || {}
+        if (typeof api.mergeKnowledgeBooks !== 'function') { setError('当前宿主不支持合并书本'); return }
+        setBusy('merge-book')
+        try {
+          await api.mergeKnowledgeBooks({ from: mergingBook.from, to: mergingBook.to, ids: (booksMap.get(mergingBook.from) || []).map((card) => String(card.id)) })
+          await load()
+          toastNotice(`已把《${mergingBook.from}》合并到《${mergingBook.to}》`)
+          setMergingBook(null)
+        } catch (err) {
+          setError(String((err && err.message) || err))
+        } finally {
+          setBusy('')
+        }
+      }
       const saveBook = async (from) => {
         const api = window.taskhive || {}
         const title = String(bookDraft.title || '').trim() || from
         const color = String(bookDraft.color || '').trim()
         setBusy(`book:${from}`)
-        setNotice('')
+        toastNotice('')
         try {
           // 改名：把这本书里的每张卡片都显式指到新目录（**一次批量 IPC**，不再逐卡整文件重写）。
           if (title !== from) {
@@ -8468,7 +8952,7 @@ window.__ModuleLoader__.load({
           }
           if (typeof api.setKnowledgeBookMeta === 'function') await api.setKnowledgeBookMeta({ from, title, color })
           await load()
-          setNotice(`已更新《${title}》`)
+          toastNotice(`已更新《${title}》`)
           setEditingBook('')
         } catch (err) {
           setError(String((err && err.message) || err))
@@ -8498,34 +8982,60 @@ window.__ModuleLoader__.load({
         const api = window.taskhive || {}
         setAiBusy(true)
         setError('')
-        setNotice('AI 正在识别内容并整理书本…')
+        toastNotice('AI 正在识别内容，先生成整理预览…')
         try {
-          if (typeof api.aiClassifyKnowledge === 'function') {
-            const result = await api.aiClassifyKnowledge({})
-            if (result && result.ok) {
-              await load()
-              const names = Object.keys(result.books || {})
-              setNotice(`AI 已按主题整理成 ${names.length} 本书：${names.join('、')}`)
-              return
+          if (typeof api.aiClassifyKnowledge !== 'function') throw new Error('当前宿主不支持 AI 整理')
+          let currentModel = null
+          try {
+            const bridge = window.__TASKHIVE_CODESYS_AI_BRIDGE__
+            if (bridge && typeof bridge.models === 'function') {
+              const catalog = await bridge.models()
+              if (catalog && catalog.ok && catalog.current) currentModel = catalog.current
             }
-            const approved = allCards.filter((card) => kbStatus(card.status).text === '已入库')
-            if (typeof api.setKnowledgeCardsCategory === 'function') {
-              // 按本地规则分组后**一次性批量写**，避免逐卡整文件重写。
-              const groups = new Map()
-              for (const card of approved) {
-                const name = kbCategoryOf(card)
-                if (!groups.has(name)) groups.set(name, [])
-                groups.get(name).push(card.id)
-              }
-              for (const [name, ids] of groups) await api.setKnowledgeCardsCategory({ ids, category: name })
-            } else if (typeof api.setKnowledgeCardCategory === 'function') {
-              for (const card of approved) await api.setKnowledgeCardCategory({ id: card.id, category: kbCategoryOf(card) })
-            }
-            await load()
-            setNotice(`AI 不可用（${(result && result.reason) || '未知原因'}），已用本地规则整理 ${approved.length} 张卡片`)
+          } catch { currentModel = null }
+          const modelPayload = currentModel
+            ? { provider: currentModel.provider, model: currentModel.model, modelLabel: currentModel.label }
+            : {}
+          const result = await api.aiClassifyKnowledge({ ...modelPayload, preview: true })
+          if (result && result.ok && result.preview) {
+            setAiPlan({ source: 'ai', label: result.label || currentModel?.label || '当前模型', books: result.books || {}, cards: result.cards || 0 })
+            toastNotice('已生成预览：确认后才会写入书本')
             return
           }
-          throw new Error('当前宿主不支持 AI 整理')
+          // AI 失败/不可用时不直接落盘，先用本地规则生成同样的预览。
+          const approved = allCards.filter((card) => kbStatus(card.status).text === '已入库')
+          const groups = {}
+          for (const card of approved) {
+            const name = kbCategoryOf(card)
+            if (!groups[name]) groups[name] = []
+            groups[name].push(card.id)
+          }
+          if (!approved.length) throw new Error('还没有已入库的卡片可整理')
+          setAiPlan({ source: 'local', label: '本地规则', books: groups, cards: approved.length, reason: String((result && result.reason) || 'AI 不可用') })
+          toastNotice('AI 不可用，已生成本地规则预览')
+        } catch (err) {
+          setError(String((err && err.message) || err))
+        } finally {
+          setAiBusy(false)
+        }
+      }
+
+      const applyAiPlan = async () => {
+        const plan = aiPlan
+        if (!plan) return
+        const api = window.taskhive || {}
+        setAiBusy(true)
+        try {
+          for (const [name, ids] of Object.entries(plan.books || {})) {
+            if (!Array.isArray(ids) || !ids.length) continue
+            if (typeof api.setKnowledgeCardsCategory === 'function') await api.setKnowledgeCardsCategory({ ids, category: name })
+            else if (typeof api.setKnowledgeCardCategory === 'function') {
+              for (const id of ids) await api.setKnowledgeCardCategory({ id, category: name })
+            }
+          }
+          await load()
+          setAiPlan(null)
+          toastNotice(`已应用整理：${Object.keys(plan.books || {}).length} 本书 / ${plan.cards || 0} 张卡片`)
         } catch (err) {
           setError(String((err && err.message) || err))
         } finally {
@@ -8551,15 +9061,15 @@ window.__ModuleLoader__.load({
         }
         setExportBusy(true)
         setError('')
-        setNotice('')
+        toastNotice('')
         try {
           const result = await api.knowledgeExportBundle(scoped ? { books: picked.map((group) => group.name), cards, bookIndex } : {})
           if (!result) { setError('导出失败：主程序没有返回结果（可能是主进程版本过旧）'); return }
-          if (result.canceled) { setNotice('已取消导出'); return }
+          if (result.canceled) { toastNotice('已取消导出'); return }
           if (result.ok !== true) { setError(`导出失败：${result.error || '未知原因'}`); return }
           const counts = result.counts || {}
           setExportPick(null)
-          setNotice(`已导出 ${counts.cards || 0} 张卡片 / ${counts.books || 0} 本书${scoped ? `（选中的 ${picked.length} 本）` : ''} → ${result.path}（${kbBytes(result.bytes)}）`)
+          toastNotice(`已导出 ${counts.cards || 0} 张卡片 / ${counts.books || 0} 本书${scoped ? `（选中的 ${picked.length} 本）` : ''} → ${result.path}（${kbBytes(result.bytes)}）`)
         } catch (err) {
           setError(String((err && err.message) || err))
         } finally {
@@ -8575,7 +9085,7 @@ window.__ModuleLoader__.load({
         const sel = {}
         for (const group of groups) sel[group.name] = true
         setError('')
-        setNotice('')
+        toastNotice('')
         setExportPick({ q: '', sel })
       }
 
@@ -8585,7 +9095,7 @@ window.__ModuleLoader__.load({
         if (typeof api.knowledgeImportInspect !== 'function') { setError('当前主程序不支持导入知识库：请更新到 1.1.0 后重启 TaskHive'); return }
         setImportBusy('inspect')
         setError('')
-        setNotice('')
+        toastNotice('')
         try {
           const result = await api.knowledgeImportInspect({})
           if (!result) { setError('导入预检失败：主程序没有返回结果（可能是主进程版本过旧）'); return }
@@ -8623,7 +9133,7 @@ window.__ModuleLoader__.load({
         if (rows.length && !selected.length) { setError('没有勾选任何要导入的书：请至少勾选一本（没有写入任何数据）'); return }
         setImportBusy(mode)
         setError('')
-        setNotice('')
+        toastNotice('')
         try {
           const payload = selected ? { mode, token: importPlan.token, books: selected } : { mode, token: importPlan.token }
           const result = await api.knowledgeImportApply(payload)
@@ -8635,7 +9145,7 @@ window.__ModuleLoader__.load({
           setImportPick({ q: '', sel: {} })
           await load()
           const scope = selected ? `（选中的 ${selected.length} 本）` : ''
-          setNotice(mode === 'replace'
+          toastNotice(mode === 'replace'
             ? `已替换导入${scope}：${cards.added || 0} 张卡片 / ${books.added || 0} 本书${result.backup ? `；替换前的数据已备份到 ${result.backup}` : ''}`
             : `已合并导入${scope}：新增 ${cards.added || 0} 张、更新 ${cards.updated || 0} 张、保留本地较新 ${cards.keptLocal || 0} 张（共 ${result.snapshot ? result.snapshot.cards : ''} 张）`)
         } catch (err) {
@@ -8645,21 +9155,142 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const startEditCard = (card) => setEditingCard({ id: card.id, title: kbTitleOf(card), content: String(card.content || ''), tags: (card.tags || []).join(', ') })
+      const saveReaderCardEdit = async () => {
+        const api = window.taskhive || {}
+        if (!editingCard || typeof api.updateKnowledgeCard !== 'function') { setError('当前宿主不支持编辑卡片'); return }
+        const title = String((readerTitleRef.current && readerTitleRef.current.textContent) || editingCard.title || '').trim()
+        const content = String((readerBodyRef.current && (readerBodyRef.current.innerText || readerBodyRef.current.textContent)) || editingCard.content || '').trim()
+        const tags = String((readerTagsRef.current && readerTagsRef.current.value) || editingCard.tags || '').split(',').map((tag) => tag.trim()).filter(Boolean)
+        if (!title || !content) { setError('标题和正文不能为空'); return }
+        setBusy('edit-card')
+        try {
+          await api.updateKnowledgeCard({ id: editingCard.id, title, content, tags })
+          await load()
+          setEditingCard(null)
+          toastNotice('卡片已保存')
+        } catch (err) {
+          setError(String((err && err.message) || err))
+        } finally {
+          setBusy('')
+        }
+      }
+      const saveCardEdit = async () => {
+        const api = window.taskhive || {}
+        if (!editingCard || typeof api.updateKnowledgeCard !== 'function') { setError('当前宿主不支持编辑卡片'); return }
+        const title = String(editingCard.title || '').trim()
+        const content = String(editingCard.content || '').trim()
+        if (!title || !content) { setError('标题和正文不能为空'); return }
+        setBusy('edit-card')
+        try {
+          await api.updateKnowledgeCard({ id: editingCard.id, title, content, tags: String(editingCard.tags || '').split(',').map((tag) => tag.trim()).filter(Boolean) })
+          await load()
+          setEditingCard(null)
+          toastNotice('卡片已保存')
+        } catch (err) {
+          setError(String((err && err.message) || err))
+        } finally {
+          setBusy('')
+        }
+      }
+
       const copy = async (card) => {        try {
           await navigator.clipboard.writeText(String(card.content || card.title || ''))
-          setNotice('已复制到剪贴板')
+          toastNotice('已复制到剪贴板')
           setBusy(`copy:${card.id}`)
           setTimeout(() => setBusy(''), 1200)
         } catch {
-          setNotice('复制失败（剪贴板不可用）')
+          toastNotice('复制失败（剪贴板不可用）')
         }
       }
 
       const kw = query.trim().toLowerCase()
       const hit = (...parts) => !kw || parts.some((part) => String(part || '').toLowerCase().includes(kw))
       const allCards = cards || []
+      React.useEffect(() => {
+        if (!readingCard) return undefined
+        const onKey = (event) => {
+          if (event.key === 'Escape') {
+            if (editingCard) setEditingCard(null)
+            else setReadingCard('')
+            return
+          }
+          if (editingCard) return
+          if (event.target && /input|textarea|select/i.test(String(event.target.tagName || ''))) return
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+          const list = cards || []
+          const index = list.findIndex((item) => String(item.id) === String(readingCard))
+          if (index < 0) return
+          const next = event.key === 'ArrowLeft' ? list[index - 1] : list[index + 1]
+          if (next) { event.preventDefault(); setReadingCard(next.id) }
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+      }, [readingCard, cards, editingCard])
       const allIndex = index || []
       const approved = allCards.filter((card) => kbStatus(card.status).text === '已入库')
+      const duplicateGroups = (() => {
+        const groups = new Map()
+        for (const card of approved) {
+          const key = String(card.evidenceHash || `${kbTitleOf(card)}\n${String(card.content || '').trim()}`)
+          if (!groups.has(key)) groups.set(key, [])
+          groups.get(key).push(card)
+        }
+        return [...groups.values()].filter((items) => items.length > 1)
+      })()
+      const staleCards = (() => {
+        const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000
+        return approved.filter((card) => {
+          const at = Date.parse(card.updatedAt || card.createdAt || '')
+          return Number.isFinite(at) && at < cutoff
+        })
+      })()
+      const selectedIds = Object.keys(selectedCards).filter((id) => allCards.some((card) => String(card.id) === String(id)))
+      const toggleSelect = (id) => setSelectedCards((prev) => {
+        const next = { ...prev }
+        if (next[id]) delete next[id]
+        else next[id] = true
+        return next
+      })
+      const selectAllCards = () => setSelectedCards(Object.fromEntries(allCards.map((card) => [String(card.id), true])))
+      const clearSelection = () => setSelectedCards({})
+      const askDeleteSelected = () => {
+        if (!selectedIds.length) return
+        setPendingDelete({ kind: 'cards', ids: selectedIds, title: `${selectedIds.length} 张卡片` })
+      }
+      const batchReview = async (decision) => {
+        const api = window.taskhive || {}
+        if (!selectedIds.length || typeof api.reviewKnowledgeCard !== 'function') return
+        setBusy('batch-review')
+        try {
+          for (const id of selectedIds) await api.reviewKnowledgeCard({ id, decision })
+          await load()
+          setSelectedCards({})
+          toastNotice(decision === 'approve' ? `已通过 ${selectedIds.length} 张卡片` : `已驳回 ${selectedIds.length} 张卡片`)
+        } catch (err) {
+          setError(String((err && err.message) || err))
+        } finally {
+          setBusy('')
+        }
+      }
+      const batchMove = async (category) => {
+        const api = window.taskhive || {}
+        if (!selectedIds.length || !category) return
+        setBusy('batch-move')
+        try {
+          if (typeof api.setKnowledgeCardsCategory === 'function') await api.setKnowledgeCardsCategory({ ids: selectedIds, category })
+          else if (typeof api.setKnowledgeCardCategory === 'function') {
+            for (const id of selectedIds) await api.setKnowledgeCardCategory({ id, category })
+          }
+          await load()
+          setSelectedCards({})
+          toastNotice(`已移动 ${selectedIds.length} 张卡片到《${category}》`)
+        } catch (err) {
+          setError(String((err && err.message) || err))
+        } finally {
+          setBusy('')
+        }
+      }
       const candidates = allCards.filter((card) => kbStatus(card.status).text === '待审核')
       const rejected = allCards.filter((card) => kbStatus(card.status).text === '已驳回')
 
@@ -8668,18 +9299,72 @@ window.__ModuleLoader__.load({
         if (sort === 'name') return out.sort((a, b) => String(nameOf(a) || '').localeCompare(String(nameOf(b) || ''), 'zh-Hans-CN'))
         return out.sort((a, b) => String(dateOf(b) || '').localeCompare(String(dateOf(a) || '')))
       }
-      const matchedCards = sortList(allCards.filter((card) => hit(card.title, card.content, (card.tags || []).join(' '), card.status, kbCategoryOf(card))), (card) => card.title, (card) => card.updatedAt || card.createdAt)
+      const matchedCards = sortList(allCards.filter((card) => {
+        const statusLabel = kbStatus(card.status).text
+        if (statusFilter === 'approved' && statusLabel !== '已入库') return false
+        if (statusFilter === 'candidate' && statusLabel !== '待审核') return false
+        if (statusFilter === 'rejected' && statusLabel !== '已驳回') return false
+        return hit(card.title, card.content, (card.tags || []).join(' '), card.status, kbCategoryOf(card))
+      }), (card) => card.title, (card) => card.updatedAt || card.createdAt)
       const indexShown = sortList(allIndex.filter((entry) => hit(entry.name, entry.taskhiveUse, entry.category, entry.license, entry.repository)), (entry) => entry.name, (entry) => entry.collectedAt)
 
       // 书本 = 目录：已入库卡片自动分类（用户指定的目录优先）。
       const booksMap = new Map()
       for (const card of sortList(approved, (c) => c.title, (c) => c.updatedAt || c.createdAt)) {
         const name = kbCategoryOf(card)
+        if (!name) continue
         if (!booksMap.has(name)) booksMap.set(name, [])
         booksMap.get(name).push(card)
       }
       const books = [...booksMap.entries()].filter(([name, items]) => hit(name) || items.some((card) => hit(card.title, card.content, (card.tags || []).join(' '))))
       const bookNames = [...booksMap.keys()]
+      const dirMenuCard = movingCard ? allCards.find((card) => String(card.id) === String(movingCard)) : null
+      const dirMenu = dirMenuCard && dirMenuPos ? h('div', {
+        className: 'tk-dir-menu tk-dir-menu-floating', role: 'menu', 'aria-label': '选择目录',
+        style: { left: `${dirMenuPos.left}px`, top: `${dirMenuPos.top}px` }
+      },
+        h('div', { className: 'tk-dir-menu-head' },
+          h('strong', null, '移动到目录'),
+          h('span', { className: 'tk-tag' }, kbCategoryOf(dirMenuCard) || '自动分类')),
+        h('input', {
+          className: 'tk-move-input', value: moveQuery, placeholder: '搜索目录…', autoFocus: true,
+          'aria-label': '搜索目录',
+          onChange: (event) => setMoveQuery(event.target.value),
+          onKeyDown: (event) => {
+            if (event.key === 'Escape') { setMovingCard(''); setMoveQuery('') }
+            if (event.key !== 'Enter') return
+            const first = bookNames.filter((name) => name.toLowerCase().includes(String(moveQuery || '').trim().toLowerCase()))[0]
+            if (first) { void setCategory(dirMenuCard, first); setMovingCard(''); setMoveQuery('') }
+          }
+        }),
+        h('button', { className: 'tk-btn is-quiet', type: 'button', disabled: busy === `cat:${dirMenuCard.id}`, onClick: () => { void setCategory(dirMenuCard, ''); setMovingCard(''); setMoveQuery('') } }, '自动分类'),
+        h('div', { className: 'tk-dir-menu-list' },
+          bookNames.filter((name) => name.toLowerCase().includes(String(moveQuery || '').trim().toLowerCase())).map((name) => h('button', {
+            key: name, className: 'tk-btn', type: 'button', disabled: busy === `cat:${dirMenuCard.id}`,
+            onClick: () => { void setCategory(dirMenuCard, name); setMovingCard(''); setMoveQuery('') }
+          }, name)),
+          !bookNames.some((name) => name.toLowerCase().includes(String(moveQuery || '').trim().toLowerCase()))
+            ? h('span', { className: 'tk-shelf-note' }, '没有匹配目录')
+            : null),
+        h('div', { className: 'tk-picker-new' },
+          h('input', {
+            className: 'tk-move-input', value: draft, placeholder: '新建目录名', 'aria-label': '新建目录名',
+            onChange: (event) => setDraft(event.target.value),
+            onKeyDown: (event) => { if (event.key === 'Enter' && draft.trim()) { void setCategory(dirMenuCard, draft.trim()); setMovingCard(''); setMoveQuery(''); setDraft('') } }
+          }),
+          h('button', { className: 'tk-btn is-primary', type: 'button', disabled: !draft.trim(), onClick: () => { void setCategory(dirMenuCard, draft.trim()); setMovingCard(''); setMoveQuery(''); setDraft('') } }, '新建并移动')),
+        h('button', { className: 'tk-btn is-quiet', type: 'button', onClick: () => { setMovingCard(''); setMoveQuery('') } }, '取消')) : null
+      const batchBar = selectedIds.length ? h('div', { className: 'tk-batchbar' },
+        h('strong', null, `已选 ${selectedIds.length} 张`),
+        h('button', { className: 'tk-btn', type: 'button', onClick: selectAllCards }, '全选'),
+        h('select', {
+          className: 'tk-select', value: '', 'aria-label': '批量移动到目录',
+          onChange: (event) => { const value = event.target.value; if (value) void batchMove(value); event.target.value = '' }
+        }, h('option', { value: '' }, '移动到…'), bookNames.map((name) => h('option', { key: name, value: name }, name))),
+        h('button', { className: 'tk-btn', type: 'button', disabled: busy === 'batch-review', onClick: () => { void batchReview('approve') } }, '通过'),
+        h('button', { className: 'tk-btn', type: 'button', disabled: busy === 'batch-review', onClick: () => { void batchReview('reject') } }, '驳回'),
+        h('button', { className: 'tk-btn is-danger', type: 'button', onClick: askDeleteSelected }, '删除'),
+        h('button', { className: 'tk-btn is-quiet', type: 'button', onClick: clearSelection }, '取消选择')) : null
 
       // T166b：导出/导入的"书"就是渲染层已经算好的 kbCategoryOf(card)。导出列表覆盖**全部**
       // 卡片（含待审核 / 已驳回），所以"全选"与原来的整库导出完全等价，一张卡片都不会漏。
@@ -8688,6 +9373,7 @@ window.__ModuleLoader__.load({
         const map = new Map()
         for (const card of allCards) {
           const name = kbCategoryOf(card)
+          if (!name) continue
           if (!map.has(name)) map.set(name, [])
           map.get(name).push(card)
         }
@@ -8742,7 +9428,8 @@ window.__ModuleLoader__.load({
         { key: 'shelf', label: '书架', n: booksMap.size },
         { key: 'review', label: '待审核', n: candidates.length },
         { key: 'index', label: '开源索引', n: allIndex.length },
-        { key: 'all', label: '全部卡片', n: allCards.length }
+        { key: 'all', label: '全部卡片', n: allCards.length },
+        { key: 'trash', label: '回收站', n: trash.length }
       ]
       const stats = [
         { key: 'shelf', n: booksMap.size, l: '本书（自动分类）', tone: '#3b6fd4' },
@@ -8770,32 +9457,86 @@ window.__ModuleLoader__.load({
         const isCandidate = status.text === '待审核'
         const category = kbCategoryOf(card)
         const explicit = Boolean(String(card.category || '').trim())
-        return h('article', { className: 'tk-card', key: card.id, id: `kb-ch-${card.id}`, 'data-knowledge-card': card.id, style: { '--spine': status.text === '已入库' ? spineOfBook(category) : status.spine } },
+        return h('article', {
+          className: `tk-card${movingCard === card.id ? ' is-menu-open' : ''}`, key: card.id, id: `kb-ch-${card.id}`, 'data-knowledge-card': card.id,
+          draggable: true,
+          onDragStart: (event) => {
+            const list = selectedCards[card.id] && selectedIds.length ? selectedIds : [String(card.id)]
+            setDragIds(list)
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData('text/plain', list.join(','))
+          },
+          onDragEnd: () => setDragIds([]),
+          style: { '--spine': status.text === '已入库' ? spineOfBook(category) : status.spine }
+        },
           h('div', { className: 'tk-card-spine' }),
           h('div', { className: 'tk-card-inner' },
             h('div', { className: 'tk-card-top' },
+              h('input', {
+                className: 'tk-card-select', type: 'checkbox', checked: Boolean(selectedCards[card.id]),
+                'aria-label': `选择卡片：${kbTitleOf(card)}`,
+                onChange: () => toggleSelect(card.id), onClick: (event) => event.stopPropagation()
+              }),
               h('div', { className: 'tk-card-name' }, typeof index0 === 'number' ? `${index0 + 1}. ${kbTitleOf(card)}` : kbTitleOf(card)),
-              h('span', { className: `tk-chip ${status.tone}` }, status.text)),
+              h('span', { className: `tk-chip ${status.tone}` }, status.text),
+              h('button', { className: 'tk-card-delete', type: 'button', title: '删除这张卡片', 'aria-label': `删除卡片「${kbTitleOf(card)}」`, onClick: () => { void askDeleteCard(card) } }, kbIcon(KB_ICON.trash, 13))),
             h('div', { className: 'tk-meta' },
-              h('span', { className: 'tk-tag', title: explicit ? '已手动指定目录' : '自动分类' }, `${category}${explicit ? '' : ' · 自动'}`),
+              h('span', { className: 'tk-tag', title: explicit ? '已手动指定目录' : '自动分类' }, `${category || '自动分类'}${explicit ? '' : ' · 自动'}`),
               (card.tags || []).slice(0, 3).map((tag, i) => h('span', { className: 'tk-tag', key: `t${i}` }, String(tag))),
               card.updatedAt ? h('span', null, String(card.updatedAt).slice(0, 10)) : null),
-            open
-              ? h('div', { className: 'tk-body' }, String(card.content || '（无正文）'))
-              : h('div', { className: 'tk-use' }, kbSummaryOf(card)),
+            h('div', { className: 'tk-use' }, kbSummaryOf(card)),
             h('div', { className: 'tk-actions' },
-              h('button', { className: 'tk-btn', type: 'button', onClick: () => setOpenId(open ? '' : card.id), 'aria-expanded': open ? 'true' : 'false' },
-                kbIcon([open ? KB_ICON.up[0] : KB_ICON.chevron[0]]), open ? '收起' : '展开'),
-              h('button', { className: 'tk-btn is-quiet', type: 'button', onClick: () => copy(card), disabled: busy === `copy:${card.id}` }, kbIcon(KB_ICON.copy), busy === `copy:${card.id}` ? '已复制' : '复制'),
-              isCandidate ? h('button', { className: 'tk-btn is-primary', type: 'button', disabled: busy === card.id, onClick: () => review(card.id, 'approve') }, kbIcon(KB_ICON.check), busy === card.id ? '处理中…' : '通过') : null,
-              isCandidate ? h('button', { className: 'tk-btn', type: 'button', disabled: busy === card.id, onClick: () => review(card.id, 'reject') }, kbIcon(KB_ICON.close), '驳回') : null,
-              h('button', {
-                className: `tk-btn${movingCard === card.id ? ' is-primary' : ''}`, type: 'button',
-                onClick: () => { setMovingCard(movingCard === card.id ? '' : card.id); setDraft('') },
-                title: `移动到其他目录 / 新建目录（当前：${category}${explicit ? '' : ' · 自动'}）`,
-                'aria-label': `把「${kbTitleOf(card)}」移动到其他目录`
-              }, kbIcon(KB_ICON.move, 13), '目录'))
-        ))
+              h('button', { className: 'tk-btn', type: 'button', onClick: () => setReadingCard(card.id) }, kbIcon(KB_ICON.doc, 13), '查看'),
+              h('span', { className: 'tk-dir-anchor' },
+                h('button', {
+                  className: `tk-btn${movingCard === card.id ? ' is-primary' : ''}`, type: 'button',
+                  onClick: (event) => {
+                  if (movingCard === card.id) { setMovingCard(''); setMoveQuery(''); return }
+                  const rect = event.currentTarget.getBoundingClientRect()
+                  const width = 300
+                  const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))
+                  const top = rect.bottom + 6
+                  const below = top + 300 <= window.innerHeight - 12
+                  setDirMenuPos({ left, top: below ? top : Math.max(12, rect.top - 306) })
+                  setMovingCard(card.id); setDraft(''); setMoveQuery('')
+                },
+                  title: `移动到其他目录 / 新建目录（当前：${category}${explicit ? '' : ' · 自动'}）`,
+                  'aria-label': `把「${kbTitleOf(card)}」移动到其他目录`
+                }, kbIcon(KB_ICON.move, 13), category ? (category.length > 6 ? `${category.slice(0, 6)}…` : category) : '目录'),
+                movingCard === card.id ? h('div', { className: 'tk-dir-menu', role: 'menu', 'aria-label': '选择目录' },
+                  h('div', { className: 'tk-dir-menu-head' },
+                    h('strong', null, '移动到目录'),
+                    h('span', { className: 'tk-tag' }, kbCategoryOf(card) || '自动分类')),
+                  h('input', {
+                    className: 'tk-move-input', value: moveQuery, placeholder: '搜索目录…', autoFocus: true,
+                    'aria-label': '搜索目录',
+                    onChange: (event) => setMoveQuery(event.target.value),
+                    onKeyDown: (event) => {
+                      if (event.key === 'Escape') { setMovingCard(''); setMoveQuery('') }
+                      if (event.key !== 'Enter') return
+                      const first = bookNames.filter((name) => name.toLowerCase().includes(String(moveQuery || '').trim().toLowerCase()))[0]
+                      if (first) { void setCategory(card, first); setMovingCard(''); setMoveQuery('') }
+                    }
+                  }),
+                  h('button', { className: 'tk-btn is-quiet', type: 'button', disabled: busy === `cat:${card.id}`, onClick: () => { void setCategory(card, ''); setMovingCard(''); setMoveQuery('') } }, '自动分类'),
+                  h('div', { className: 'tk-dir-menu-list' },
+                    bookNames.filter((name) => name.toLowerCase().includes(String(moveQuery || '').trim().toLowerCase())).map((name) => h('button', {
+                      key: name, className: 'tk-btn', type: 'button', disabled: busy === `cat:${card.id}`,
+                      onClick: () => { void setCategory(card, name); setMovingCard(''); setMoveQuery('') }
+                    }, name)),
+                    !bookNames.some((name) => name.toLowerCase().includes(String(moveQuery || '').trim().toLowerCase()))
+                      ? h('span', { className: 'tk-shelf-note' }, '没有匹配目录')
+                      : null),
+                  h('div', { className: 'tk-picker-new' },
+                    h('input', {
+                      className: 'tk-move-input', value: draft, placeholder: '新建目录名', 'aria-label': '新建目录名',
+                      onChange: (event) => setDraft(event.target.value),
+                      onKeyDown: (event) => { if (event.key === 'Enter' && draft.trim()) { void setCategory(card, draft.trim()); setMovingCard(''); setMoveQuery(''); setDraft('') } }
+                    }),
+                    h('button', { className: 'tk-btn is-primary', type: 'button', disabled: !draft.trim(), onClick: () => { void setCategory(card, draft.trim()); setMovingCard(''); setMoveQuery(''); setDraft('') } }, '新建并移动')),
+                  h('button', { className: 'tk-btn is-quiet', type: 'button', onClick: () => { setMovingCard(''); setMoveQuery('') } }, '取消'))
+                  : null),
+              isCandidate ? h('button', { className: 'tk-btn is-primary', type: 'button', disabled: busy === card.id, onClick: () => review(card.id, 'approve') }, kbIcon(KB_ICON.check), busy === card.id ? '处理中…' : '通过') : null)))
       }
 
       const indexNode = (entry) => h('article', { className: 'tk-card', key: `${entry.repository || ''}:${entry.id || entry.name}`, style: { '--spine': kbSpineOf(entry.category || entry.name) } },
@@ -8828,7 +9569,16 @@ window.__ModuleLoader__.load({
       const coverNode = ([name, items]) => h('div', { className: 'tk-cover-wrap', key: name, style: { '--spine': spineOfBook(name) } },
         h('button', {
           className: 'tk-cover', type: 'button', 'data-book': name,
-          onClick: () => { setActiveBook(name); setView('book'); setOpenId('') }
+          onClick: () => { setActiveBook(name); setView('book'); setOpenId('') },
+          onDragOver: (event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; event.currentTarget.classList.add('is-drop') },
+          onDragLeave: (event) => event.currentTarget.classList.remove('is-drop'),
+          onDrop: (event) => {
+            event.preventDefault()
+            event.currentTarget.classList.remove('is-drop')
+            const fallback = String(event.dataTransfer.getData('text/plain') || '').split(',').filter(Boolean)
+            const ids = dragIds.length ? dragIds : fallback
+            if (ids.length) void moveCardsToCategory(ids, name)
+          }
         },
           h('span', { className: 'tk-cover-spine' }),
           h('span', { className: 'tk-cover-body' },
@@ -8840,6 +9590,8 @@ window.__ModuleLoader__.load({
           className: 'tk-cover-edit', type: 'button', title: '自定义书名 / 颜色', 'aria-label': `自定义《${name}》的书名与颜色`,
           onClick: (event) => startEditBook(name, event)
         }, kbIcon(KB_ICON.pencil, 13)),
+        h('button', { className: 'tk-cover-merge', type: 'button', title: '把这本书合并到另一本书', 'aria-label': `合并《${name}》`, onClick: (event) => { event.stopPropagation(); startMergeBook(name) } }, kbIcon(KB_ICON.move, 13)),
+        h('button', { className: 'tk-cover-delete', type: 'button', title: '删除书本（书本和卡片一起进入回收站）', 'aria-label': `删除《${name}》`, onClick: (event) => { event.stopPropagation(); void askDeleteBook(name) } }, kbIcon(KB_ICON.trash, 13)),
         editingBook === name ? bookEditor(name) : null)
 
       const shelfView = cards === null ? skeleton : (books.length
@@ -8853,7 +9605,6 @@ window.__ModuleLoader__.load({
           h('div', { className: 'tk-bookbar' },
             h('button', { className: 'tk-btn', type: 'button', onClick: () => setView('shelf') }, kbIcon(KB_ICON.back, 14), '书架'),
             h('span', { className: 'tk-booktitle' }, `《${activeBook}》`),
-            h('button', { className: 'tk-btn', type: 'button', onClick: (event) => startEditBook(activeBook, event) }, kbIcon(KB_ICON.pencil, 13), '改名 / 换色'),
             h('span', { className: 'tk-chip' }, `${items.length} 章`),
             h('span', { className: 'tk-shelf-note' }, '每章可单独移动到其他目录')),
           h('button', { className: 'tk-doc', type: 'button', onClick: () => setDocBook(activeBook) },
@@ -8882,7 +9633,7 @@ window.__ModuleLoader__.load({
 
       const indexShelves = new Map()
       for (const entry of indexShown) {
-        const key = entry.category || '未分类'
+        const key = entry.category || '未归类'
         if (!indexShelves.has(key)) indexShelves.set(key, [])
         indexShelves.get(key).push(entry)
       }
@@ -8894,14 +9645,119 @@ window.__ModuleLoader__.load({
         ? page(matchedCards, (card) => cardNode(card))
         : empty('没有匹配的卡片', '换个关键词试试'))
 
+      const trashView = trash.length
+        ? h('div', { className: 'tk-grid' }, trash.map((item) => {
+          const title = item.kind === 'book' ? `《${item.book || '未命名'}》` : item.kind === 'cards' ? `已删除的 ${(item.cards || []).length} 张卡片` : String(item.card?.title || item.cardId || '未命名卡片')
+          const detail = item.kind === 'book' || item.kind === 'cards' ? `${(item.cards || item.cardIds || []).length} 张卡片` : '卡片'
+          return h('article', { className: 'tk-card', key: item.id }, h('div', { className: 'tk-card-spine' }), h('div', { className: 'tk-card-inner' },
+            h('div', { className: 'tk-card-top' },
+              h('div', { className: 'tk-card-name' }, title),
+              h('span', { className: 'tk-chip' }, detail)),
+            h('div', { className: 'tk-meta' }, h('span', { className: 'tk-tag' }, String(item.deletedAt || '').slice(0, 16).replace('T', ' '))),
+            h('div', { className: 'tk-actions' },
+              h('button', { className: 'tk-btn is-primary', type: 'button', disabled: busy === `restore:${item.id}`, onClick: () => { setBusy(`restore:${item.id}`); void restoreTrashItem(item.id).finally(() => setBusy('')) } }, busy === `restore:${item.id}` ? '恢复中…' : '恢复'),
+              h('button', { className: 'tk-btn is-danger', type: 'button', disabled: busy === `purge:${item.id}`, onClick: () => setPendingDelete({ kind: 'trash', trashId: item.id, title }) }, '永久删除'))))
+        }))
+        : empty('回收站为空', '删除的卡片和书本会先进入这里，可以恢复')
+
+      const syncView = h('div', { className: 'tk-sync' },
+        h('div', { className: 'tk-sync-status' },
+          h('strong', null, '知识库同步'),
+          h('span', null, syncInfo ? `状态：${syncInfo.state || '未知'} · 冲突：${syncInfo.conflicts || 0} · 待审核：${syncInfo.pending || 0}` : '尚未读取同步状态'),
+          h('span', null, syncInfo?.lastSyncAt ? `上次同步：${String(syncInfo.lastSyncAt).replace('T', ' ').slice(0, 19)}` : '尚未同步')),
+        h('label', { className: 'tk-sync-field' }, '共享目录 / Git 工作目录',
+          h('input', { className: 'tk-edit-input', value: syncRemote, placeholder: '例如 D:\\TaskHive-Knowledge-Sync', onChange: (event) => setSyncRemote(event.target.value) })),
+        h('p', { className: 'tk-sync-hint' }, '同步采用按卡片 revision 合并；冲突数只统计同一卡片在本地和远端被不同修改。共享目录必须位于应用安装目录之外。'),
+        h('div', { className: 'tk-actions' },
+          h('button', { className: 'tk-btn is-primary', type: 'button', disabled: syncBusy, onClick: () => { void runSync() } }, syncBusy ? '同步中…' : '开始同步'),
+          h('button', { className: 'tk-btn', type: 'button', disabled: syncBusy, onClick: () => { void backupNow() } }, '立即备份'),
+          h('button', { className: 'tk-btn is-quiet', type: 'button', onClick: () => load() }, '刷新状态')))
+
+      const qualityView = h('div', { className: 'tk-quality' },
+        h('div', { className: 'tk-quality-block' },
+          h('strong', null, `重复内容：${duplicateGroups.length} 组`),
+          duplicateGroups.length
+            ? duplicateGroups.map((group, index) => h('div', { className: 'tk-quality-row', key: index },
+              h('span', null, kbTitleOf(group[0])),
+              h('span', null, `${group.length} 张`),
+              h('button', { className: 'tk-btn is-quiet', type: 'button', onClick: () => setReadingCard(group[0].id) }, '查看')))
+            : h('p', null, '没有发现重复内容')),
+        h('div', { className: 'tk-quality-block' },
+          h('strong', null, `超过 90 天未更新：${staleCards.length} 张`),
+          staleCards.length
+            ? staleCards.slice(0, 20).map((card) => h('div', { className: 'tk-quality-row', key: card.id },
+              h('span', null, kbTitleOf(card)),
+              h('span', null, String(card.updatedAt || card.createdAt || '').slice(0, 10)),
+              h('button', { className: 'tk-btn is-quiet', type: 'button', onClick: () => setReadingCard(card.id) }, '查看')))
+            : h('p', null, '没有超过 90 天的卡片')))
+
       // T146：点开"文档" → **文档铺满整个插件面板**（不显示书架/工具栏，纯粹阅读）。
       // T166：左侧加一条 Word 式的**导航窗格**（书的目录树，可逐级展开/折叠、点击跳转、
       // 随滚动高亮当前章节）；窄屏默认收起，阅读栏上有显示/隐藏开关。
+      // 单张卡片的阅读视图：和书本文档一样铺满面板，而不是在卡片里展开一小块正文。
+      if (readingCard) {
+        const card = allCards.find((item) => String(item.id) === String(readingCard))
+        if (!card) {
+          return h('section', { ref: rootRef, 'data-taskhive-knowledge': 'active', 'data-kb-card': readingCard },
+            h('div', { className: 'tk-reader' },
+              h('header', { className: 'tk-reader-bar' },
+                h('button', { className: 'tk-btn', type: 'button', onClick: () => { setEditingCard(null); setReadingCard('') } }, kbIcon(KB_ICON.back, 14), '返回'),
+                h('span', { className: 'tk-reader-title' }, '卡片不存在')),
+              empty('卡片不存在', '它可能已经被删除或移入回收站')))
+        }
+        const copyCard = async () => {
+          try { await navigator.clipboard.writeText(String(card.content || '')); toastNotice('已复制卡片正文') }
+          catch { toastNotice('复制失败（剪贴板不可用）') }
+        }
+        const blocks = kbChapterBlocks(card)
+        return h('section', { ref: rootRef, 'data-taskhive-knowledge': 'active', 'data-kb-card': readingCard },
+          h('div', { className: 'tk-reader' },
+            h('header', { className: 'tk-reader-bar' },
+              h('button', { className: 'tk-btn', type: 'button', onClick: () => { setEditingCard(null); setReadingCard('') } }, kbIcon(KB_ICON.back, 14), '返回'),
+              h('span', { className: 'tk-reader-title' }, kbTitleOf(card)),
+              h('span', { className: 'tk-chip' }, kbCategoryOf(card) || '自动分类'),
+              h('button', { className: 'tk-btn', type: 'button', onClick: () => { if (editingCard && String(editingCard.id) === String(card.id)) setEditingCard(null); else startEditCard(card) } }, kbIcon(KB_ICON.pencil, 13), editingCard && String(editingCard.id) === String(card.id) ? '退出编辑' : '编辑'),
+              h('button', { className: 'tk-btn is-quiet', type: 'button', onClick: copyCard }, kbIcon(KB_ICON.copy, 13), '复制全文')),
+            h('div', { className: 'tk-reader-main' },
+              h('article', { className: 'tk-paper' },
+                h('h1', {
+                  className: 'tk-paper-title' + (editingCard && String(editingCard.id) === String(card.id) ? ' is-editing' : ''),
+                  ref: readerTitleRef,
+                  contentEditable: Boolean(editingCard && String(editingCard.id) === String(card.id)),
+                  suppressContentEditableWarning: true,
+                  spellCheck: false
+                }, editingCard && String(editingCard.id) === String(card.id) ? editingCard.title : kbTitleOf(card)),
+                h('p', { className: 'tk-paper-sub' }, `${kbCategoryOf(card) || '自动分类'} · ${String(card.updatedAt || card.createdAt || '').slice(0, 10)}`),
+                editingCard && String(editingCard.id) === String(card.id)
+                  ? h('div', { className: 'tk-reader-tags' },
+                    h('span', null, '标签'),
+                    h('input', { className: 'tk-edit-input', ref: readerTagsRef, defaultValue: editingCard.tags, placeholder: '逗号分隔', 'aria-label': '标签' }))
+                  : null,
+                editingCard && String(editingCard.id) === String(card.id)
+                  ? h('div', {
+                    className: 'tk-chapter-body tk-reader-editable',
+                    ref: readerBodyRef,
+                    contentEditable: true,
+                    suppressContentEditableWarning: true,
+                    spellCheck: false
+                  }, editingCard.content)
+                  : h('div', { className: 'tk-chapter-body' }, blocks.map((block, i) => (block.kind === 'head'
+                    ? h('h3', { className: 'tk-chapter-sub', key: `h${i}` }, block.text)
+                    : h('div', { className: 'tk-chapter-block', key: `b${i}` }, block.text)))),
+                editingCard && String(editingCard.id) === String(card.id)
+                  ? h('div', { className: 'tk-reader-savebar' },
+                    h('span', null, '正在编辑：标题和正文可直接改'),
+                    h('button', { className: 'tk-btn', type: 'button', disabled: busy === 'edit-card', onClick: () => setEditingCard(null) }, '取消'),
+                    h('button', { className: 'tk-btn is-primary', type: 'button', disabled: busy === 'edit-card', onClick: () => { void saveReaderCardEdit() } }, busy === 'edit-card' ? '保存中…' : '保存'))
+                  : null))))
+
+      }
+
       if (docBook) {
         const docItems = booksMap.get(docBook) || []
         const copyDoc = async () => {
-          try { await navigator.clipboard.writeText(kbDocText(docBook, docItems)); setNotice('已复制文档全文') }
-          catch { setNotice('复制失败（剪贴板不可用）') }
+          try { await navigator.clipboard.writeText(kbDocText(docBook, docItems)); toastNotice('已复制文档全文') }
+          catch { toastNotice('复制失败（剪贴板不可用）') }
         }
         const navVisible = navOverride === null ? !narrow : navOverride === true
         const tocNodes = kbVisibleToc(docToc, tocOpen)
@@ -8945,7 +9801,7 @@ window.__ModuleLoader__.load({
         return h('section', { ref: rootRef, 'data-taskhive-knowledge': 'active', 'data-kb-doc': docBook },
           h('div', { className: 'tk-reader' },
             h('header', { className: 'tk-reader-bar' },
-              h('button', { className: 'tk-btn', type: 'button', onClick: () => { setDocBook(''); setNotice('') } }, kbIcon(KB_ICON.back, 14), '返回书架'),
+              h('button', { className: 'tk-btn', type: 'button', onClick: () => { setDocBook(''); toastNotice('') } }, kbIcon(KB_ICON.back, 14), '返回书架'),
               h('span', { className: 'tk-reader-title' }, `《${docBook}》`),
               h('span', { className: 'tk-chip' }, `${docItems.length} 章`),
               h('button', {
@@ -8955,7 +9811,6 @@ window.__ModuleLoader__.load({
                 onClick: () => setNavOverride(!navVisible)
               }, kbIcon(navVisible ? KB_ICON.collapse : KB_ICON.shelf, 13), navVisible ? '隐藏目录' : '显示目录'),
               h('button', { className: 'tk-btn is-quiet', type: 'button', onClick: copyDoc }, kbIcon(KB_ICON.copy, 13), '复制全文')),
-            notice ? h('div', { className: 'tk-notice', role: 'status' }, notice) : null,
             h('div', { className: `tk-reader-layout${navVisible ? ' is-nav-on' : ' is-nav-off'}` },
               tocNav,
               h('div', { className: 'tk-reader-main' },
@@ -8986,13 +9841,25 @@ window.__ModuleLoader__.load({
         const card = (cards || []).find((item) => item.id === movingCard)
         if (!card) return null
         return h('div', { className: 'tk-picker', role: 'dialog', 'aria-label': '选择目录' },
-          h('div', { className: 'tk-picker-head' }, `把「${kbTitleOf(card)}」移到：`, h('span', { className: 'tk-chip' }, kbCategoryOf(card))),
+          h('div', { className: 'tk-picker-head' }, `把「${kbTitleOf(card)}」移到：`, h('span', { className: 'tk-chip' }, kbCategoryOf(card) || '自动分类')),
+          h('input', {
+            className: 'tk-move-input tk-picker-search', value: moveQuery, placeholder: '搜索目录…', 'aria-label': '搜索目录',
+            onChange: (event) => setMoveQuery(event.target.value),
+            onKeyDown: (event) => {
+              if (event.key !== 'Enter') return
+              const first = bookNames.filter((name) => name.toLowerCase().includes(String(moveQuery || '').trim().toLowerCase()))[0]
+              if (first) { void setCategory(card, first); setMovingCard('') }
+            }
+          }),
           h('div', { className: 'tk-picker-list' },
             h('button', { className: 'tk-btn is-quiet', type: 'button', disabled: busy === `cat:${card.id}`, onClick: () => { void setCategory(card, ''); setMovingCard('') } }, '自动分类'),
-            bookNames.map((name) => h('button', {
+            bookNames.filter((name) => name.toLowerCase().includes(String(moveQuery || '').trim().toLowerCase())).map((name) => h('button', {
               key: name, className: 'tk-btn', type: 'button', disabled: busy === `cat:${card.id}`,
               onClick: () => { void setCategory(card, name); setMovingCard('') }
-            }, name))),
+            }, name)),
+            bookNames.length && !bookNames.some((name) => name.toLowerCase().includes(String(moveQuery || '').trim().toLowerCase()))
+              ? h('span', { className: 'tk-shelf-note' }, '没有匹配目录，可在下方新建')
+              : null),
           h('div', { className: 'tk-picker-new' },
             h('input', {
               className: 'tk-move-input', value: draft, placeholder: '新建目录名', 'aria-label': '新建目录名',
@@ -9176,7 +10043,7 @@ window.__ModuleLoader__.load({
               onClick: () => { void startImport() },
               title: '从 .taskhive-kb.json 文件导入（先预检、按书勾选，再合并或替换）'
             }, kbIcon(KB_ICON.upload, 13), importBusy === 'inspect' ? '预检中…' : '导入'),
-            h('button', { className: 'tk-btn', type: 'button', onClick: () => { void load() }, title: '重新读取知识库' }, kbIcon(KB_ICON.refresh), '刷新'))),
+            )),
 
         h('div', { className: 'tk-stats' }, stats.map((stat) => h('button', {
           className: 'tk-stat', key: stat.key, type: 'button', style: { '--tone': stat.tone },
@@ -9187,7 +10054,54 @@ window.__ModuleLoader__.load({
           h('span', { className: 'tk-stat-l' }, stat.l)))),
 
         error ? h('div', { className: 'tk-error' }, error) : null,
-        notice ? h('div', { className: 'tk-notice', role: 'status' }, notice) : null,
+
+        mergingBook ? h('div', {
+          className: 'tk-confirm-backdrop',
+          onClick: (event) => { if (event.target === event.currentTarget && busy !== 'merge-book') setMergingBook(null) }
+        },
+          h('div', { className: 'tk-confirm', role: 'dialog', 'aria-modal': 'true' },
+            h('strong', null, '合并书本'),
+            h('p', null, `把《${mergingBook.from}》的 ${(booksMap.get(mergingBook.from) || []).length} 张卡片合并到：`),
+            h('select', {
+              className: 'tk-select', value: mergingBook.to, 'aria-label': '合并到的目标书本',
+              onChange: (event) => setMergingBook({ ...mergingBook, to: event.target.value })
+            }, h('option', { value: '' }, '选择目标书本'), bookNames.filter((name) => name !== mergingBook.from).map((name) => h('option', { key: name, value: name }, name))),
+            h('div', { className: 'tk-confirm-actions' },
+              h('button', { className: 'tk-btn', type: 'button', disabled: busy === 'merge-book', onClick: () => setMergingBook(null) }, '取消'),
+              h('button', { className: 'tk-btn is-primary', type: 'button', disabled: busy === 'merge-book' || !mergingBook.to, onClick: () => { void applyMergeBook() } }, busy === 'merge-book' ? '合并中…' : '合并')))) : null,
+        aiPlan ? h('div', {
+          className: 'tk-confirm-backdrop',
+          onClick: (event) => { if (event.target === event.currentTarget && !aiBusy) setAiPlan(null) }
+        },
+          h('div', { className: 'tk-ai-preview', role: 'dialog', 'aria-modal': 'true' },
+            h('strong', null, 'AI 整理预览'),
+            h('p', null, `模型：${aiPlan.label}${aiPlan.source === 'local' ? ` · ${aiPlan.reason}` : ''} · 将调整 ${aiPlan.cards || 0} 张卡片，确认后才会写入。`),
+            h('div', { className: 'tk-ai-preview-list' }, Object.entries(aiPlan.books || {}).map(([name, ids]) => h('div', { className: 'tk-ai-preview-row', key: name },
+              h('span', null, name),
+              h('span', null, `${Array.isArray(ids) ? ids.length : 0} 张`)))),
+            h('div', { className: 'tk-confirm-actions' },
+              h('button', { className: 'tk-btn', type: 'button', disabled: aiBusy, onClick: () => setAiPlan(null) }, '取消'),
+              h('button', { className: 'tk-btn is-primary', type: 'button', disabled: aiBusy, onClick: () => { void applyAiPlan() } }, aiBusy ? '应用中…' : '应用整理')))) : null,
+        dirMenu,
+        pendingDelete ? h('div', {
+          className: 'tk-confirm-backdrop',
+          onClick: (event) => { if (event.target === event.currentTarget) setPendingDelete(null) }
+        },
+          h('div', { className: 'tk-confirm', role: 'dialog', 'aria-modal': 'true' },
+            h('strong', null, pendingDelete.kind === 'trash' ? '永久删除回收站项目？' : pendingDelete.kind === 'cards' ? '删除选中的卡片？' : pendingDelete.kind === 'card' ? '删除这张卡片？' : '删除这本书？'),
+            h('p', null, pendingDelete.kind === 'trash'
+              ? `「${String(pendingDelete.title || '').slice(0, 60)}」将无法恢复。`
+              : pendingDelete.kind === 'cards'
+                ? `已选 ${String(pendingDelete.title || '').replace(' 张卡片', '')} 张卡片会进入回收站，可以撤销。`
+                : pendingDelete.kind === 'card'
+                  ? `「${String(pendingDelete.title || '').slice(0, 60)}」会进入回收站，可以撤销。`
+                  : `《${pendingDelete.name}》的卡片会一起进入回收站，可以撤销。`),
+            h('div', { className: 'tk-confirm-actions' },
+              h('button', { className: 'tk-btn', type: 'button', onClick: () => setPendingDelete(null) }, '取消'),
+              h('button', { className: 'tk-btn is-danger', type: 'button', onClick: () => { void confirmDelete() } }, '删除')))) : null,
+        notice ? h('div', { className: 'tk-toast', role: 'status' },
+          h('span', null, notice),
+          toastAction ? h('button', { className: 'tk-toast-action', type: 'button', onClick: () => { const run = toastAction.onClick; setNotice(''); setToastAction(null); if (run) run() } }, toastAction.label || '撤销') : null) : null,
 
         h('div', { className: 'tk-controls' },
           h('div', { className: 'tk-tabs', role: 'tablist' }, tabs.map((tab) => h('button', {
@@ -9199,8 +10113,14 @@ window.__ModuleLoader__.load({
           h('label', { className: 'tk-sort' }, '排序',
             h('select', { className: 'tk-select', value: sort, onChange: (event) => setSort(event.target.value), 'aria-label': '排序方式' },
               h('option', { value: 'updated' }, '最近更新'),
-              h('option', { value: 'name' }, '名称')))),
-        movePicker,
+              h('option', { value: 'name' }, '名称'))),
+          h('label', { className: 'tk-sort' }, '筛选',
+            h('select', { className: 'tk-select', value: statusFilter, onChange: (event) => setStatusFilter(event.target.value), 'aria-label': '按状态筛选' },
+              h('option', { value: 'all' }, '全部状态'),
+              h('option', { value: 'approved' }, '已入库'),
+              h('option', { value: 'candidate' }, '待审核'),
+              h('option', { value: 'rejected' }, '已驳回')))),
+        batchBar,
         exportPanel,
         importPanel,
 
@@ -9209,6 +10129,7 @@ window.__ModuleLoader__.load({
         view === 'review' ? reviewView : null,
         view === 'index' ? indexView : null,
         view === 'all' ? allView : null,
+        view === 'trash' ? trashView : null,
 
         rejected.length && view === 'all' ? h('p', { className: 'tk-shelf-note' }, `另有 ${rejected.length} 张已驳回卡片不参与成书`) : null)
     }
@@ -11258,130 +12179,6 @@ function installCodesysAiChat(ctx) {
     catch { /* 删不掉就留着，下一次安装会覆盖 */ }
   };
 }
-// 82-native-model-merge.js — T130：把自建「模型启用」并入原生「模型」设置页
-//
-// 用户要求（原话）：「删除设置里面的模型启用，统一到原生设置模型，自己添加好配置，
-// 如果不能配置请求我」。
-//
-// 实测事实（2026-10-02，CDP）：
-//   · 原生 `模型` 页 = `@deepseek-ai/dsh-client-ui-settings-models` 注册的
-//     `settings.section`（该包 lib/client.js:4059）。它**没有**给外部留扩展插槽，
-//     所以「并入」只能靠在它的面板里挂载我们的 UI。
-//   · 原生页当前列出 1 个提供商（deepseek，带 编辑/删除）+「添加模型提供商」，
-//     即清单里 T049 那条「原生页一个提供方都不列」的历史结论**已经过期**。
-//   · 自建页还额外提供：模型勾选启用（决定哪些进输入框目录）、CLI/本地/网页模型、
-//     凭据保存 —— 原生页**不能**替代，因此不能只删不并。
-//
-// 做法：`require('react-dom/client').createRoot` 把 `ModelCatalogSection`
-// （shard 60 定义，无 props、自包含）挂进原生面板末尾。
-// 兜底：宿主不暴露 react-dom/client 或找不到面板时**返回 false**，由调用方保留原
-// `settings.section` 标签 —— 宁可有第二个入口，也不能让用户失去配置模型的能力。
-function installNativeModelMerge() {
-  // 宿主对不同构建暴露的 React DOM 入口不同，逐个探测。
-  let createRoot = null
-  let legacyRender = null
-  const probe = (name) => {
-    try {
-      const mod = require(name)
-      return mod && typeof mod === 'object' ? mod : null
-    } catch { return null }
-  }
-  for (const name of ['react-dom/client', 'react-dom']) {
-    const mod = probe(name)
-    if (!mod) continue
-    if (!createRoot && typeof mod.createRoot === 'function') createRoot = mod.createRoot
-    if (!legacyRender && typeof mod.render === 'function') legacyRender = mod.render
-  }
-  const canMount = typeof createRoot === 'function' || typeof legacyRender === 'function'
-  if (!canMount) return false
-
-  // 原生模型页的识别文本（来自其自身的说明文案）。
-  const PANE_HINT = '填入各提供商的 API 密钥即可使用其模型'
-  let container = null
-  let root = null
-  let scheduled = false
-  let lastSync = 0
-
-  const teardown = () => {
-    try { if (root) root.unmount() } catch { /* 已卸载 */ }
-    root = null
-    if (container) { container.remove(); container = null }
-  }
-
-  // 找「包含原生说明文案、且尺寸最大」的那个容器：即原生模型面板本体。
-  const findPane = () => {
-    let best = null
-    for (const node of document.querySelectorAll('section,[role="tabpanel"],article,div')) {
-      const text = String(node.textContent || '')
-      if (!text.includes(PANE_HINT)) continue
-      const rect = node.getBoundingClientRect()
-      if (rect.width < 320 || rect.height < 160) continue
-      const area = rect.width * rect.height
-      if (!best || area < best.area) best = { node, area }
-    }
-    return best ? best.node : null
-  }
-
-  const sync = () => {
-    // T153：**先看容器**再决定是否扫全文档。原实现每次调度（上限约 3.3 次/秒）都先跑
-    // `findPane()`：遍历文档里所有 section/tabpanel/article/div，对每个候选构造完整
-    // `textContent` 并调用 `getBoundingClientRect()`（强制布局）。绝大多数调度发生时
-    // 面板根本没变、容器还挂着 —— 这种情况下直接返回，不扫。
-    if (container && container.isConnected && container.parentElement) return
-    const pane = findPane()
-    if (!pane) { if (container) teardown(); return }
-    if (container && container.isConnected && container.parentElement === pane) return
-    teardown()
-    container = document.createElement('div')
-    container.setAttribute('data-taskhive-model-catalog', 'merged')
-    container.style.cssText = 'margin-top:18px;padding-top:14px;border-top:1px solid var(--dsw-alias-border-secondary,rgba(128,128,128,.28))'
-    pane.append(container)
-    try {
-      if (typeof createRoot === 'function') {
-        root = createRoot(container)
-        root.render(React.createElement(ModelCatalogSection))
-      } else {
-        // React 17 及以前的 legacy 入口：返回布尔，没有 unmount 方法。
-        legacyRender(React.createElement(ModelCatalogSection), container)
-        root = { unmount: () => { try { legacyRender(null, container) } catch { /* 容器已移除 */ } } }
-      }
-    } catch {
-      teardown()
-    }
-  }
-
-  // 面板随时可能被 React 重建，所以用观察器 + 节流同步；点击（切换设置标签）后补几次。
-  const schedule = () => {
-    if (scheduled) return
-    scheduled = true
-    setTimeout(() => {
-      scheduled = false
-      const now = Date.now()
-      if (now - lastSync < 300) return
-      lastSync = now
-      try { sync() } catch { /* 同步失败不影响原生页 */ }
-    }, 250)
-  }
-  // T157：**先卸掉上一次的观察器与监听**。本函数由插件 apply 调用，DSH 客户端热更新（HMR）
-  // 会重新执行它 —— 旧实现每次都 new 一个 MutationObserver + 一个 document 捕获 click 监听
-  // 且从不释放，重载几次就叠加几份全文档调度。返回契约不变（成功 true / 失败 false）。
-  if (typeof installNativeModelMerge.__dispose === 'function') {
-    try { installNativeModelMerge.__dispose() } catch { /* 上一次已失效 */ }
-  }
-  let observer = null
-  const onClick = () => { schedule(); setTimeout(schedule, 900) }
-  try {
-    observer = new MutationObserver(schedule)
-    observer.observe(document.body, { childList: true, subtree: true })
-  } catch { return false }
-  document.addEventListener('click', onClick, true)
-  installNativeModelMerge.__dispose = () => {
-    try { if (observer) observer.disconnect() } catch { /* 已断开 */ }
-    document.removeEventListener('click', onClick, true)
-  }
-  schedule()
-  return true
-}
     function installNativeNavigationBridge() {
       let settingsVisible = false
       let settingsRequested = false
@@ -11705,24 +12502,8 @@ function installNativeModelMerge() {
         ctx.slots.inject('settings.general.item', () => ctx.slots.register({
           name: 'settings.general.item', id: 'taskhive-directories', order: 90
         }, () => h(DirectorySettingsItem)))
-        // T130（2026-10-02）：用户要求删掉独立的「模型启用」，统一到原生「模型」页。
-        // 原生页自身就是一个 `settings.section`（`@deepseek-ai/dsh-client-ui-settings-models`），
-        // 且**没有**给外部留扩展插槽，所以这里优先尝试把 `ModelCatalogSection` 注入原生面板
-        // （实现见 shard 82 `installNativeModelMerge`）；注入成功就**不再注册独立标签**。
-        // 注入失败（宿主未暴露 react-dom/client，或找不到原生面板）时保留原标签兜底 ——
-        // 这是刻意的：宁可有第二个入口，也不能让用户失去配置模型的能力。
-        //
-        // 历史备注保留：清单 T049 曾记录「原生 models 页一个提供方都不列」，并据此删过本 section；
-        // 2026-10-02 用 CDP 复测该结论**已过期**（原生页现在列出 deepseek，带编辑/删除 +
-        // 「添加模型提供商」），所以改为"能并则并、并不了才留兜底"。
-        if (!installNativeModelMerge()) {
-          ctx.slots.inject('settings.section', () => ctx.slots.register({
-            // Labelled "模型启用" rather than "模型" so it cannot be confused with
-            // DSH's own `settings.section#models`. Only the id stays stable —
-            // it is what other code and the probes address.
-            name: 'settings.section', id: 'taskhive-model-catalog', order: 19, label: '模型启用'
-          }, () => h(ModelCatalogSection)))
-        }
+        // 模型接入已收敛到 DSH 原生「模型」页：provider、API Key、默认模型都在那一页配置。
+        // TaskHive 不再注册自己的「模型启用」section，也不注入自建模型目录组件。
         // T164/T173→T174：CODESYS AI 对话的**数据桥**（绑定**主页当前会话**；实现在 shard 78）。
         // T174 起 shard 78 **不再渲染任何 UI** —— 对话框界面由外壳的 CODESYS 面板自己渲染
         // （`app/renderer/renderer.js` 的右侧抽屉），这里注册的只是 `snapshot()` / `prompt(text)`
@@ -11734,12 +12515,10 @@ function installNativeModelMerge() {
         ctx.slots.inject('settings.plugins.tab', () => ctx.slots.register({
           name: 'settings.plugins.tab', id: 'taskhive-plugin-inventory', order: 90, label: '本地插件'
         }, () => h(PluginInventoryTab)))
-        // T120（2026-10-02）：这里曾再注册一个 `sidebar.footer.action`，用
-        // LeftSurfaceActions 在侧栏底部重画一份 CODESYS / 浏览器 / 知识库。
-        // 那和上面 `sidebar.panellist` 注册进原生侧栏的入口是**同一个功能的第二份入口**，
-        // 也就是用户看到的"重复插件入口 / 唯一原生侧栏没做完"。
-        // 现在只保留原生侧栏注册；LeftSurfaceActions 保留定义但不再挂载，
-        // 以免 Shard 顺序和 `surfaceIcon` 依赖被牵动。
+        // T120（2026-10-02）：这里曾再注册一个 `sidebar.footer.action`，在侧栏底部
+        // 重画一份 CODESYS / 浏览器 / 知识库。那和上面 `sidebar.panellist` 注册进原生
+        // 侧栏的入口是**同一个功能的第二份入口**，也就是用户看到的"重复插件入口"。
+        // 现在只保留原生侧栏注册。
       }
       const workspaces = readOptionalService('workspaces')
       const sessions = readOptionalService('sessions')
@@ -11891,6 +12670,44 @@ function installNativeModelMerge() {
       const removeNativeNavigationBridge = installNativeNavigationBridge()
       const removeCodesysTaskBridge = installCodesysTaskBridge(ctx)
       const removeWebLoginCardBridge = installWebLoginCardBridge()
+      // Slash-menu skill: ask the current conversation model to summarize this
+      // conversation and save one review candidate through the host knowledge tool.
+      const commandUi = readOptionalService('commandUi')
+      if (commandUi && typeof commandUi.register === 'function') {
+        const capturePrompt = [
+          '请把当前对话总结成一张知识卡片，并立即调用 taskhive_knowledge_capture 保存。',
+          '要求：',
+          '1. title 简洁、可检索，不超过 80 字；',
+          '2. summary 只保留结论、关键步骤、约束和可复用经验，不要只复述过程；',
+          '3. tags 用 2–5 个短标签；',
+          '4. 调用工具后只回复卡片标题和「已进入待审核」，不要声称已经审核通过。',
+        ].join('\n')
+        const disposeCommand = commandUi.register({
+          name: 'knowledge',
+          label: () => '知识沉淀',
+          description: () => '把当前对话总结并保存为知识库候选卡片',
+          icon: function KnowledgeCaptureIcon() { return surfaceIcon('knowledge') },
+          available: () => true,
+          ui: {
+            kind: 'action',
+            run: () => {
+              const bridge = window.__TASKHIVE_CODESYS_AI_BRIDGE__
+              if (!bridge || typeof bridge.prompt !== 'function') {
+                try { window.__TASKHIVE_CODESYS_AI_STATUS__ = { stage: 'knowledge-skill.no-bridge', extra: '', at: new Date().toISOString() } } catch { /* 忽略 */ }
+                return
+              }
+              void bridge.prompt(capturePrompt).then((result) => {
+                if (result && result.ok === false) {
+                  try { window.__TASKHIVE_CODESYS_AI_STATUS__ = { stage: 'knowledge-skill.prompt-rejected', extra: String(result.reason || result.detail || ''), at: new Date().toISOString() } } catch { /* 忽略 */ }
+                }
+              }).catch((error) => {
+                try { window.__TASKHIVE_CODESYS_AI_STATUS__ = { stage: 'knowledge-skill.prompt-threw', extra: String(error?.message || error), at: new Date().toISOString() } } catch { /* 忽略 */ }
+              })
+            },
+          },
+        })
+        if (typeof disposeCommand === 'function') disposers.push(disposeCommand)
+      }
       void ensureHarnessWorkspace()
       if (typeof ctx.effect === 'function') {
         ctx.effect(() => () => {
@@ -11918,7 +12735,7 @@ function installNativeModelMerge() {
     }
 
     module.exports.apply = apply
-      module.exports.inject = ['layout', 'workspaces', 'sessions', 'uiWorkspace', 'slots', 'sidebarRight', 'sidebarRightTabs']
+      module.exports.inject = ['layout', 'workspaces', 'sessions', 'uiWorkspace', 'slots', 'sidebarRight', 'sidebarRightTabs', 'commandUi']
     return module.exports
   },
 })

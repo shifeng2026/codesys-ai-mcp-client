@@ -5,10 +5,9 @@
 // This module is the single authority for what a TaskHive session may do to a
 // real controller. Two invariants matter more than anything else here:
 //
-//   1. Only `login`, `logout` and `download` are grantable. `online-change`,
-//      `write-variable`, `start`, `stop`, `reset`, `debug`, `breakpoint`, `step`
-//      and `force` are denied unconditionally — there is deliberately no code
-//      path in this file that can turn them on.
+//   1. Only `login`, `logout` and `download` are grantable out of the box; the
+//      rest are armed explicitly by the operator. `debug`, `breakpoint` and
+//      `step` have no ScriptEngine API in this version and are never grantable.
 //   2. A grant is bound to one workbench window and one project file. Switching
 //      projects, closing the workbench or closing the CODESYS window revokes it.
 //      The grant carries no timer (the operator chose "valid for this workbench
@@ -19,7 +18,7 @@ const path = require('path');
 // T153：审计日志改走带轮转的实现。
 const { appendDiagnosticLog } = require('./diagnostic-log');
 
-// CODESYS 暴露 12 项 PLC 在线能力。其中 9 项能通过 ScriptEngine 实现；另外 3 项
+// CODESYS 暴露 11 项 PLC 在线能力。其中 8 项能通过 ScriptEngine 实现；另外 3 项
 // 在本版本（SP20 / ScriptEngine 4.1）**没有任何接口** —— 21.5 MB 官方 API dump 里
 // set_breakpoint / remove_breakpoint / step_over / step_into / step_out / debug
 // 全部不存在，只有 ApplicationState.halt_on_bp 这个**状态**可读。所以它们不是
@@ -28,7 +27,6 @@ const ONLINE_CAPABILITIES = Object.freeze([
   'login',
   'logout',
   'download',
-  'online-change',
   'write-variable',
   'start',
   'stop',
@@ -39,7 +37,7 @@ const ONLINE_CAPABILITIES = Object.freeze([
 const UNSUPPORTED_ONLINE_CAPABILITIES = Object.freeze(['debug', 'breakpoint', 'step']);
 
 // T151：**不传 capabilities 时只能得到最小集合**。旧代码把"没指定"解释成"全给"，
-// 于是 `arm({})` 会一次性授予 start/stop/reset/force/write-variable/online-change ——
+// 于是 `arm({})` 会一次性授予 start/stop/reset/force/write-variable ——
 // 与文件头声明的"只有 login/logout/download 可授予"直接矛盾，也让任何调用方
 // 用一个空对象就绕过全部在线安全锁。
 const DEFAULT_GRANTABLE_CAPABILITIES = Object.freeze(['login', 'logout', 'download']);
@@ -59,7 +57,6 @@ const ONLINE_ACTION_CAPABILITY = Object.freeze({
   'online-login': 'login',
   'online-logout': 'logout',
   'online-download': 'download',
-  'online-change': 'online-change',
   'online-start': 'start',
   'online-stop': 'stop',
   'online-reset': 'reset',
@@ -248,14 +245,12 @@ function evaluateAppActionPreflight(context = {}) {
   if (context.loggedIn !== true) {
     errors.push({
       code: 'CODESYS_ONLINE_NOT_LOGGED_IN',
-      message: '尚未登录到应用。启动/停止/复位/写变量/Force 都在应用层，请先点「下载」把当前工程送到设备（只想在线看值的话，点「登录」即可：只登录、不传输）。',
-    });
-  } else if (context.loginMode && context.loginMode !== 'transfer') {
-    errors.push({
-      code: 'CODESYS_ONLINE_MONITOR_ONLY_LOGIN',
-      message: '当前是「只登录、不传输」的在线监视会话：启动/停止/复位/写变量/Force 需要先点「下载」或「在线修改」，以确认设备上的程序就是当前工程。',
+      message: '尚未登录到应用。启动/停止/复位/写变量/Force 都在应用层，请先点「登录」建立应用登录（只登录、不传输），登录后即可操作。',
     });
   }
+  // A1（用户裁决）：不再要求「传输型登录」。普通「登录」（Keep）之后允许直接启停/
+  // 复位/写变量/Force；设备程序版本是否与当前工程一致，改为界面上的非阻塞提示
+  // （见 main.js 的 codesysTransferStatus）。写值/复位/Force 的逐字确认词与审计保持不变。
   return { ok: errors.length === 0, errors, warnings: [] };
 }
 

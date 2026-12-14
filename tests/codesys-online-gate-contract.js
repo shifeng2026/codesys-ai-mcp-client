@@ -145,11 +145,11 @@ function codeOnly(source) {
 }
 const clientCode = codeOnly(clientSource).replace(/\/\*[\s\S]*?\*\//g, ' ');
 
-const ONLINE = ['login', 'logout', 'download', 'online-change', 'write-variable', 'start', 'stop', 'reset', 'force'];
+const ONLINE = ['login', 'logout', 'download', 'write-variable', 'start', 'stop', 'reset', 'force'];
 const UNSUPPORTED = ['debug', 'breakpoint', 'step'];
 const HARD_GATED = ['write-variable', 'reset', 'force'];
 const ACTIONS = [
-  'online-login', 'online-logout', 'online-download', 'online-change',
+  'online-login', 'online-logout', 'online-download',
   'online-start', 'online-stop', 'online-reset', 'online-write', 'online-force', 'online-unforce',
 ];
 
@@ -157,12 +157,12 @@ const ACTIONS = [
 assert.deepStrictEqual([...authorization.ONLINE_CAPABILITIES], ONLINE, 'nine capabilities must be grantable');
 assert.deepStrictEqual([...authorization.UNSUPPORTED_ONLINE_CAPABILITIES], UNSUPPORTED, 'debug / breakpoint / step have no API in SP20');
 assert.deepStrictEqual([...authorization.HARD_GATED_ONLINE_CAPABILITIES], HARD_GATED, 'write-variable / reset / force need a typed phrase');
-assert.deepStrictEqual([...engineModule.ONLINE_ACTIONS], ACTIONS, 'the engine must expose exactly ten online actions');
+assert.deepStrictEqual([...engineModule.ONLINE_ACTIONS], ACTIONS, 'the engine must expose exactly nine online actions');
 assert.deepStrictEqual([...engineModule.UNSUPPORTED_ONLINE_CAPABILITIES], UNSUPPORTED);
 assert.deepStrictEqual(
   [...engineModule.PLC_ONLINE_CAPABILITIES],
-  ['login', 'logout', 'download', 'online-change', 'write-variable', 'start', 'stop', 'reset', 'debug', 'breakpoint', 'step', 'force'],
-  'the full PLC-online capability list must stay 12 entries for audit',
+  ['login', 'logout', 'download', 'write-variable', 'start', 'stop', 'reset', 'debug', 'breakpoint', 'step', 'force'],
+  'the full PLC-online capability list must stay 11 entries for audit',
 );
 // 两份能力表必须一致，否则"授权了什么"和"执行了什么"会漂移。
 assert.deepStrictEqual(
@@ -215,7 +215,7 @@ assert.strictEqual(authorization.actionCapability('online-unforce'), 'force');
     'CODESYS_ONLINE_WINDOW_MISMATCH',
   );
   // 危险能力不在默认授权里：即使工程/窗口都对，也必须被拒。
-  for (const danger of ['force', 'reset', 'stop', 'start', 'write-variable', 'online-change']) {
+  for (const danger of ['force', 'reset', 'stop', 'start', 'write-variable']) {
     assert.strictEqual(
       store.authorize({ capability: danger, projectPath: 'C:/plc/Line.project', windowId: 'win-1' }).code,
       'CODESYS_ONLINE_CAPABILITY_NOT_GRANTED',
@@ -280,7 +280,7 @@ assert.strictEqual(authorization.actionCapability('online-unforce'), 'force');
     assert.strictEqual(store.confirmHardGate({ capability, phrase: '试试' }).ok, false, 'a wrong phrase must be refused');
     assert.strictEqual(store.confirmHardGate({ capability, phrase: authorization.HARD_GATE_PHRASE[capability] }).ok, true);
   }
-  for (const capability of ['login', 'logout', 'download', 'online-change', 'start', 'stop']) {
+  for (const capability of ['login', 'logout', 'download', 'start', 'stop']) {
     const gate = store.confirmHardGate({ capability });
     assert.strictEqual(gate.ok, true, `${capability} must not need a phrase`);
     assert.strictEqual(gate.required, false);
@@ -313,26 +313,27 @@ gateStage('s1-3-capabilities');
   assert.strictEqual(authorization.evaluateDownloadPreflight({ ...base, windowTitle: 'A.project* - CODESYS' }).errors[0].code, 'CODESYS_ONLINE_UNSAVED_CHANGES');
   assert.strictEqual(authorization.evaluateDownloadPreflight({ ...base, buildErrorCount: 3 }).warnings[0].code, 'CODESYS_ONLINE_BUILD_ERRORS');
 
-  // 应用层动作必须先「下载」把应用登录起来。
+  // A1（用户裁决）：普通「登录」（Keep）之后即可执行应用层动作；不再有传输型闸门。
   const app = authorization.evaluateAppActionPreflight({ authorized: true, connected: true, loggedIn: false });
   assert.strictEqual(app.ok, false);
   assert.strictEqual(app.errors[0].code, 'CODESYS_ONLINE_NOT_LOGGED_IN');
-  assert(/先点「下载」/.test(app.errors[0].message), 'the refusal must say how to become logged in');
+  assert(/先点「登录」/.test(app.errors[0].message), 'the refusal must say how to become logged in');
   assert.strictEqual(authorization.evaluateAppActionPreflight({ authorized: true, connected: true, loggedIn: true }).ok, true);
   assert.strictEqual(
     authorization.evaluateAppActionPreflight({ authorized: true, connected: false, loggedIn: true }).errors[0].code,
     'CODESYS_ONLINE_DEVICE_NOT_CONNECTED',
   );
-  // 「登录」= connect + login(Keep)：只登录、不传输。它够读在线变量，但**不够**启停
-  // 机械 —— 那时设备里跑的是哪一版程序还没确认过。所以应用层动作只认 transfer 登录。
-  const monitorOnly = authorization.evaluateAppActionPreflight({ authorized: true, connected: true, loggedIn: true, loginMode: 'keep' });
-  assert.strictEqual(monitorOnly.ok, false, 'a Keep-login session must not reach app-layer actions');
-  assert.strictEqual(monitorOnly.errors[0].code, 'CODESYS_ONLINE_MONITOR_ONLY_LOGIN');
-  assert(/先点「下载」/.test(monitorOnly.errors[0].message), 'the refusal must name the action that fixes it');
+  // Keep 登录同样放行（A1）：设备程序版本一致性改为界面非阻塞提示，由 main.js 的
+  // codesysTransferStatus + 客户端“⚠️ 程序版本未确认”负责。
+  assert.strictEqual(
+    authorization.evaluateAppActionPreflight({ authorized: true, connected: true, loggedIn: true, loginMode: 'keep' }).ok,
+    true,
+    'a Keep login must now reach app-layer actions as well',
+  );
   assert.strictEqual(
     authorization.evaluateAppActionPreflight({ authorized: true, connected: true, loggedIn: true, loginMode: 'transfer' }).ok,
     true,
-    'a download / online-change login must allow app-layer actions',
+    'a download login must still reach app-layer actions',
   );
 }
 
@@ -340,16 +341,16 @@ gateStage('s1-3-capabilities');
 {
   const script = sessionModule.buildOnlineWorkerScript('C:/tmp/w', 'C:/tmp/p.project', { maxIdleSeconds: 60, resultPrefix: 'r-' });
   for (const fn of ['do_login', 'do_logout', 'do_download', 'do_monitor', 'do_set_target', 'do_scan',
-    'do_online_change', 'do_start', 'do_stop', 'do_reset', 'do_write', 'do_force', 'do_unforce', 'require_logged_in']) {
+    'do_start', 'do_stop', 'do_reset', 'do_write', 'do_force', 'do_unforce', 'require_logged_in']) {
     assert(script.includes(`def ${fn}`), `the worker must implement ${fn}`);
   }
-  for (const command of ['online-change', 'start', 'stop', 'reset', 'write-variable', 'force', 'unforce']) {
+  for (const command of ['start', 'stop', 'reset', 'write-variable', 'force', 'unforce']) {
     assert(sessionModule.ONLINE_COMMANDS.includes(command), `${command} must be an allowed worker command`);
   }
-  // 下载 = Never（不尝试在线修改）；在线修改 = Try。
+  // 下载 = Never（不尝试在线修改）。
   assert(script.includes('application.login(OnlineChangeOption.Never, False)'), 'download must use Never');
-  assert(script.includes('application.login(OnlineChangeOption.Try, False)'), 'online-change must use Try');
   assert(!script.includes('OnlineChangeOption.Force'), 'OnlineChangeOption.Force must never be used');
+  assert(!script.includes('OnlineChangeOption.Try'), 'the removed online-change action must not leave a Try login behind');
   // 「登录」必须真的登录到应用，而且只能用 Keep：官方文档 "Try to login. Do not
   // online update. Do not download. Keep as it is." —— 既不下载也不在线修改。
   // 用 Never 会让点一次「登录」就强制完整下载（Never 的定义就是 full download
@@ -369,21 +370,29 @@ gateStage('s1-3-capabilities');
     const connectionBody = script.slice(script.indexOf('def connection_state'), script.indexOf('def do_login'));
     assert(connectionBody.includes("value['loginMode'] = state.get('loginMode', '')"), 'status must report the login mode');
   }
-  // 危险的应用层动作只认传输型登录：Keep 登录能读值，但不能启停机械。
+  // A1：应用层动作只要求“已登录到应用”，不再要求传输型登录（Keep 也放行）。
   {
-    const requireBody = script.slice(script.indexOf('def require_logged_in'), script.indexOf('def do_online_change'));
-    assert(requireBody.includes("state.get('loginMode') != 'transfer'"),
-      'app-layer actions must refuse a login that never transferred anything');
+    const requireBody = script.slice(script.indexOf('def require_logged_in'), script.indexOf('def do_start'));
+    assert(!requireBody.includes("state.get('loginMode') != 'transfer'"),
+      'the worker must not keep a transfer-login gate on app-layer actions any more');
     assert(requireBody.includes('application.is_logged_in'), 'app-layer actions must still require an application login');
   }
-  // 下载 / 在线修改必须把自己标成 transfer，否则刚下载完反而不能启停。
+  // 下载必须把自己标成 transfer，否则刚下载完反而不能启停。
   {
     const downloadBody = script.slice(script.indexOf('def do_download'), script.indexOf('def do_set_target'));
-    const changeBody = script.slice(script.indexOf('def do_online_change'), script.indexOf('def do_start'));
     assert(downloadBody.includes("state['loginMode'] = 'transfer'"), 'download must mark the session as transfer');
-    assert(changeBody.includes("state['loginMode'] = 'transfer'"), 'online-change must mark the session as transfer');
     const logoutBody = script.slice(script.indexOf('def do_logout'), script.indexOf('def do_download'));
     assert(logoutBody.includes("state['loginMode'] = ''"), 'logout must clear the login mode');
+    // 用户报障（"退出之后 PLC 变成 STOP"）：logout 只断开设备，不能调用会停机的
+    // application.logout()；同时保留登录/退出前后的应用状态用于审计。
+    assert(!/^\s*application\.logout\(\)\s*$/m.test(logoutBody),
+      'logout must not call application.logout(): on this controller it stops the running application');
+    assert(logoutBody.includes("result['beforeLogout']") && logoutBody.includes("result['applicationLogoutSkipped']"),
+      'logout must record the pre-logout application state and that the stopping logout was skipped');
+    // 登录前后也记录一次可读到的应用状态，供“登录是否改变运行状态”的现场诊断。
+    const loginBodyForState = script.slice(script.indexOf('def do_login'), script.indexOf('def do_logout'));
+    assert(loginBodyForState.includes("result['beforeLogin'] = before_login"),
+      'login must record the application state it could read before the application login');
   }
   // 在线变量的逐条回退必须有上限与时间预算：串行命令队列被一次 monitor 占满，
   // 界面上就是"登录之后卡顿"。
@@ -404,8 +413,13 @@ gateStage('s1-3-capabilities');
       'the worker must resolve both "bare" and "instance-qualified" spellings');
     assert(monitorBody.includes('expression_candidates(expression, scope)'),
       'monitor must fall back to the other spelling before giving up on a name');
-    assert(monitorBody.includes('remember_expression(item, preferred[index])'),
-      'a successful batch read must be remembered for the next poll');
+    assert(monitorBody.includes('remember_expression(item, preferred[index], scope)'),
+      'a successful batch read must be remembered for the next poll, scoped to the selected object');
+    assert(script.includes('def expression_cache_key'),
+      'the learned spelling cache must be keyed by scope; a bare-name cache leaks values across scopes');
+    assert(script.includes("scope + '|' + expression"), 'the scope must be part of the spelling cache key');
+    assert(script.includes('def scope_qualified_expression') && script.includes("expression.startswith(scope + '.')"),
+      'dotted member expressions (lowTimer.Q / fb_move.Busy) must also be scope-qualified before the bare fallback');
     assert(script.includes("scope + '.' + expression"), 'qualification must be instance-name based');
     // 写入与强制走同一条解析路径，否则会"看着成功、其实什么都没写"。
     const writeBody = script.slice(script.indexOf('def do_write'), script.indexOf('def do_force'));
@@ -445,7 +459,6 @@ gateStage('s1-3-capabilities');
   assert.deepStrictEqual(policy.unsupportedOnlineCapabilities, UNSUPPORTED);
   assert.deepStrictEqual(policy.onlineHardGateRequired, HARD_GATED);
   assert.strictEqual(policy.onlineAuthorizationRequired, true);
-  assert.strictEqual(policy.plcOnlineChange, 'authorized-only');
   assert.strictEqual(policy.variableWrite, 'authorized-with-confirmation-phrase');
   assert.strictEqual(policy.force, 'authorized-with-confirmation-phrase');
   assert.strictEqual(policy.debugBreakpointStep, 'unsupported-by-this-scriptengine-version');
@@ -481,6 +494,22 @@ assert(
     mainSource.includes("if (!capability) throw Object.assign(new Error(`不支持的在线动作：${action || '(empty)'}`)"),
   'the IPC must resolve the capability from the action name table, never from caller input',
 );
+// 应用层动作（start/stop/reset/写值/Force/取消强制）和下载 preflight 都要用同一个
+// projectPath：历史上它只在下载块里声明，导致前六种动作在 codesysTransferConfirmed()
+// 处抛 ReferenceError（真机截图：ReferenceError: projectPath）。这里锁住声明位置。
+{
+  const actionStart = mainSource.indexOf("handleTrusted('codesys:online-action'");
+  assert(actionStart !== -1, 'the online-action handler must be locatable');
+  // 处理器本身约 5 KB；固定窗口足够覆盖到引擎调用与审计，避免依赖下一个 handler 的顺序。
+  const actionBody = mainSource.slice(actionStart, actionStart + 16000);
+  const declaration = "const projectPath = String(args.projectPath || '');";
+  const declarationAt = actionBody.indexOf(declaration);
+  const downloadBlockAt = actionBody.lastIndexOf("if (capability === 'download')");
+  assert(declarationAt !== -1, 'the online-action handler must declare projectPath');
+  assert(downloadBlockAt !== -1, 'the download preflight block must exist');
+  assert(declarationAt < downloadBlockAt,
+    'projectPath must be declared before the download block so app-layer actions can use it too');
+}
 assert(
   mainSource.includes("const APP_LAYER_CAPABILITIES = ['start', 'stop', 'reset', 'write-variable', 'force'];") &&
     mainSource.includes('evaluateAppActionPreflight({'),
@@ -549,8 +578,10 @@ assert(
   assert(clientSource.includes("className: `taskhive-codesys-compile taskhive-codesys-scan${scanBusy ? ' is-busy' : ''}`"),
     'the scan panel must reuse the compile panel shell (same bottom-docked look)');
   assert(clientSource.includes('正在扫描网络…') && clientSource.includes('正在准备在线会话并读取网关上次记录的设备…'));
-  assert(clientSource.includes('await runScan(true)') && clientSource.includes('await runScan(false)'),
-    'the panel must show the last recorded devices first, then the live result');
+  assert(clientSource.includes('const runScanBoth = async () =>') &&
+    clientSource.includes('await runScan(true)') && clientSource.includes('await runScan(false)') &&
+    clientSource.includes('void runScanBoth()'),
+    'the panel and 重新扫描 must show the last recorded devices first, then the live result (one click does both)');
   // 计时：扫描已用秒数 + 进程/缓存/实时/合计四段分解。
   assert(clientSource.includes("'data-codesys-scan-timing': 'true'"), 'the panel must show a timing figure');
   assert(clientSource.includes('const [scanSeconds, setScanSeconds] = React.useState(0)') &&
@@ -580,11 +611,11 @@ assert(
   // 1/2/3 不得因状态而不渲染：三个按钮都必须是无条件调用。
   assert(!clientSource.includes("onlineConnected ? null : h('button', {\n              className: 'taskhive-codesys-action taskhive-codesys-action-icononly', type: 'button',\n              title: onlineConnected"),
     'login must always render');
-  assert(clientSource.includes("disabled: onlineBusy || busy || !onlineReady || onlineConnected"), 'login disables itself instead of disappearing');
+  assert(clientSource.includes("disabled: onlineBusy || busy || onlineConnected"), 'login disables itself instead of disappearing');
   assert(clientSource.includes("disabled: onlineBusy || !onlineConnected"), 'logout disables itself instead of disappearing');
   assert(clientSource.includes("disabled: onlineBusy || busy || !onlineConnected"), 'download disables itself instead of disappearing');
-  // 其余 6 项在线动作 + 取消强制。
-  for (const marker of ['data-codesys-online-change', 'data-codesys-online-start', 'data-codesys-online-stop',
+  // 其余在线动作 + 取消强制（在线修改按键已按用户要求删除）。
+  for (const marker of ['data-codesys-online-start', 'data-codesys-online-stop',
     'data-codesys-online-reset', 'data-codesys-online-write', 'data-codesys-online-force', 'data-codesys-online-unforce']) {
     assert(clientSource.includes(`'${marker}': 'true'`), `the workbench must expose ${marker}`);
   }
@@ -603,8 +634,8 @@ assert(
     'the workbench and the host must use the exact same confirmation phrases');
   assert(clientSource.includes('phrase: options.phrase || undefined,'),
     'the typed phrase must be forwarded to the host');
-  assert(clientSource.includes("capabilities: ['login', 'logout', 'download', 'online-change', 'write-variable', 'start', 'stop', 'reset', 'force'],"),
-    'arming must request all nine capabilities');
+  assert(clientSource.includes("capabilities: ['login', 'logout', 'download', 'write-variable', 'start', 'stop', 'reset', 'force'],"),
+    'arming must request the eight remaining capabilities (online-change was removed at the user\'s request)');
 }
 
 gateStage('s7-9-ipc-ui');
@@ -613,14 +644,16 @@ gateStage('s7-9-ipc-ui');
 // 只连设备、不登录应用（is_logged_in 一直 false，取值那段代码从没跑过）。这一段把
 // 两件事都钉住：登录必须真的登录（Keep），轮询必须便宜。
 {
-  // 界面把登录模式交给宿主判定（应用层动作要用它）。
+  // 界面把登录模式交给宿主展示（A1 起它不再用于拦截应用层动作）。
   assert(clientSource.includes("loginMode: current?.state?.loginMode || '',"),
-    'the workbench must forward the login mode with every online action');
-  // 危险动作在界面侧就先挡住 Keep 会话，而不是等宿主拒绝。
-  assert(clientSource.includes("if (onlineState?.state?.loginMode !== 'transfer') {"),
-    'the workbench must refuse app-layer actions on a monitor-only login');
-  assert(clientSource.includes('当前是「只登录、不传输」的在线监视会话'),
-    'the refusal must explain the difference between the two logins');
+    'the workbench must still forward the login mode with every online action');
+  // A1（用户裁决）：普通登录后不再在界面侧拦截启停/复位/写值/Force；版本一致性改为
+  // 非阻塞提示（底部常驻 + 危险动作确认框里带一行）。
+  assert(!clientSource.includes("if (onlineState?.state?.loginMode !== 'transfer') {"),
+    'the workbench must not refuse app-layer actions on a Keep login any more');
+  assert(clientSource.includes("'data-codesys-online-version-pending': 'true'") &&
+    clientSource.includes('onlineState?.programVersion?.pending === true'),
+    'the workbench must show a non-blocking “程序版本未确认” hint');
   // 登录成功后必须说清"在线变量已开启"，否则用户以为登录没生效。
   assert(clientSource.includes('在线变量已开启'), 'a successful login must say that online values are live now');
   // 轮询的三条纪律：单飞、值没变不重绘、慢读退避。
@@ -688,9 +721,18 @@ gateStage('s7-9-ipc-ui');
     'monitoring must be authorized by the login capability');
   assert(mainSource.includes("authorize({ capability: 'download', projectPath: monitorProjectPath })"),
     'a download-only grant must keep working as a fallback');
-  // 宿主也必须自己判一次登录模式，不能只信界面传来的 loggedIn。
-  assert(mainSource.includes("loginMode: String(args.loginMode || ''),"),
-    'the host must check the login mode itself');
+  // A1（用户裁决）：宿主不再用 loginMode 拦住应用层动作；改为在状态里返回
+  // “程序版本是否被确认”的非阻塞提示（上次成功下载时记录的工程 sha 对比当前 sha）。
+  assert(!mainSource.includes("loginMode: String(args.loginMode || ''),"),
+    'the host must not keep a transfer-login gate in the online-action preflight');
+  assert(mainSource.includes('programVersion: codesysTransferStatus(input?.projectPath)'),
+    'the online status must carry the non-blocking programVersion hint');
+  assert(mainSource.includes('function codesysTransferStatus(projectPath)'),
+    'the host must own the programVersion comparison helper');
+  assert(mainSource.includes('entry.sha256 = codesysFileSha256(value)'),
+    'a successful transfer must record the project sha used by the hint');
+  assert(clientSource.includes('codesysOnlineStatus?.({ projectPath: sourcePath })'),
+    'the workbench must ask the host for the programVersion hint with the bound project');
   // 变量名解析必须一路传到 worker：界面带上所选对象的名字，宿主原样转交。
   assert(clientSource.includes("scope: selected?.name || '',"),
     'the workbench must send the selected object as the expression scope');
@@ -778,9 +820,15 @@ gateStage('s7-9-ipc-ui');
   for (const type of ['MC_Power', 'MC_ReadActualPosition', 'MC_ReadStatus', 'MC_MoveAbsolute', 'MC_Stop', 'MC_Reset', 'TON', 'CTU']) {
     assert(clientSource.includes(`${type}: [`), `${type} needs a member list (that is what CODESYS shows when expanded)`);
   }
-  // 简单变量排在成员前面（分批时它们落在最前面的批次里）。
-  assert(clientSource.includes('const expressions = [...new Set([...simple, ...members])]'),
-    'the read set must be the WHOLE monitorable set, in the simple-then-members order');
+  // 简单变量 → 数组元素 → FB 成员（分批时简单变量和实际用到的数组下标在前）。
+  assert(clientSource.includes('const expressions = [...new Set([...simple, ...arrayExpressions, ...members])]'),
+    'the read set must be the WHOLE monitorable set, in the simple-then-array-then-members order');
+  // 数组元素（实现区里实际出现的 `arr[168]`）也要进读数集；只读用到的下标，不枚举整组。
+  assert(clientSource.includes('function codesysMonitorArrayExpressions(declaration, implementation, extraDeclarations = [])') &&
+    clientSource.includes('codesysMonitorArrayExpressions(oldDeclaration, oldImplementation, projectDeclarations)'),
+    'array elements used by the implementation must enter the read set (including arrays declared in a GVL)');
+  assert(clientSource.includes('(?:\\[\\d+\\])?'),
+    'the inline tokenizer must treat `arr[168]` as one token so its value lands after the whole path');
   // ── 本轮（用户规则原文：「上限去除」）：**不存在** 90 条截断 ─────────────────────
   // 旧断言要求工作台里**存在** `[...simple, ...members].slice(0, 90)`，也就是把那个上限本身
   // 钉住。按**意图**换成下面这组更强的断言：截断必须消失（两个读值出口都不许再截条数），
@@ -999,6 +1047,32 @@ gateStage('s7-9-ipc-ui');
 }
 
 gateStage('s9e-9h-online-session');
+// ── 9e0. 在线工程副本必须保持源工程文件名 ─────────────────────────────────
+// 现场证据（原生 CODESYS「应用信息」）：PLC 里的应用名是
+// online-session-a95ddd7b3232，而 IDE 工程名是 FiveDofPlatform_...；CODESYS 因此
+// 认为“无匹配的编译信息”，登录时自动替换/下载应用并把 PLC 停掉。修法：副本放进
+// 带令牌的**子目录**，文件名保持源工程名（唯一性靠目录，不靠文件名）。
+{
+  assert(engineSource.includes('const workProjectDir = path.join(snapshotsDir, `online-session-${runToken}`)'),
+    'the online copy must live in a token-named directory');
+  assert(engineSource.includes('const workProject = path.join(workProjectDir, path.basename(job.projectPath))'),
+    'the online copy must keep the source project filename, so CODESYS application info matches');
+  assert(!engineSource.includes('path.join(snapshotsDir, `online-session-${runToken}.project`)'),
+    'the old token-named .project copy is what made CODESYS see a different project name');
+  // 只复制 .project、不复制 .compileinfo/.bootinfo，CODESYS 仍会认为“无匹配编译信息”，
+  // 登录时自动替换/下载并停 PLC。副本必须带上 sidecar，并在显式下载后缓存编译副本。
+  assert(engineSource.includes('function copyProjectSidecars(sourceProject, targetDir)') &&
+    engineSource.includes('copyProjectSidecars(job.projectPath, path.dirname(workProject))'),
+    'the online copy must carry the source project sidecars (compileinfo/bootinfo)');
+  assert(engineSource.includes('async cacheCompiledOnlineProject(job)') &&
+    engineSource.includes("await this.cacheCompiledOnlineProject(job)") &&
+    engineSource.includes('onlineCompiledSourceSha256'),
+    'a successful explicit download must cache the compiled online project for non-downloading logins');
+  assert(clientSource.includes("'已绑定（目标详情在下次登录/扫描后显示）'") &&
+    clientSource.includes('const onlineTargetPicked = onlineBound || onlineConnected || Boolean(onlineReady)'),
+    'the bottom target summary must stay “bound” after logout/worker stop, not revert to “未获取”');
+}
+
 // ── 9e. 在线会话必须活过"切屏"，动作必须有可见提示 ─────────────────────────
 // 用户口径：「登录过程没有登录提示，在线数据掉线，难不成因为我切屏掉线？」
 // 实测就是：工作台组件一卸载（切标签/切界面）就 disarmCodesysOnline('workbench-closed')，
@@ -1059,16 +1133,16 @@ gateStage('s9e-9h-online-session');
 //   「不应该为常驻提示信息，应该是点击在线功能状态栏提示一下」→ 不常驻告警，
 //     按钮保持可点，点了在状态栏说明；绑定成功后再提示一次。
 {
-  assert(engineSource.includes("const REQUIRES_BOUND_TARGET = ['online-login', 'online-download', 'online-change'];"),
-    'login / download / online-change must require a bound target');
+  assert(engineSource.includes("const REQUIRES_BOUND_TARGET = ['online-login', 'online-download'];"),
+    'login / download must require a bound target');
   assert(engineSource.includes("if (REQUIRES_BOUND_TARGET.includes(action) && !job.onlineTargetOverride)"),
     'the engine must refuse those actions while no device is bound (the UI check alone is not enough)');
   assert(engineSource.includes("code: 'CODESYS_ONLINE_TARGET_NOT_BOUND'"),
     'the refusal needs its own code so the UI can explain it');
   // 按钮**不再因为未绑定而禁用**（禁用等于点了没反应，也就没有"点一下给个提示"）。
-  assert(clientSource.includes('disabled: onlineBusy || busy || !onlineReady || onlineConnected,'),
+  assert(clientSource.includes('disabled: onlineBusy || busy || onlineConnected,'),
     'the login button must stay clickable while nothing is bound (so it can explain itself)');
-  assert(!clientSource.includes('disabled: onlineBusy || busy || !onlineReady || onlineConnected || !onlineBound'),
+  assert(!clientSource.includes('disabled: onlineBusy || busy || onlineConnected || !onlineBound'),
     'the login button must not be disabled by the binding gate any more');
   assert(!clientSource.includes('disabled: onlineBusy || busy || !onlineConnected || !onlineBound'),
     'the download button must not be disabled by the binding gate any more');
@@ -1103,28 +1177,18 @@ gateStage('s9e-9h-online-session');
     'the "release online session" control must have moved into the scan panel');
   assert(clientSource.includes('正在读取可用网关（会启动一次在线进程'),
     'opening the panel without gateway enumeration must fetch gateways first');
-  // T110：IP 直连**不再是独立弹层**，它就在底部「扫描设备」面板里，而且不必先扫描。
-  assert(clientSource.includes("'data-codesys-scan-ip-row': 'true'") &&
-    clientSource.includes("'data-codesys-scan-ip': 'true'") &&
-    clientSource.includes("'data-codesys-scan-ip-port': 'true'") &&
-    clientSource.includes("'data-codesys-scan-ip-apply': 'true'"),
-    'the IP direct-connect row must live inside the scan panel');
-  assert(clientSource.includes('const applyDirectIp = async () => {'),
-    'there must be one place that binds a typed IP');
-  assert(clientSource.includes("source: 'ip'"),
-    'an IP binding must be recorded with its own source so the UI can say so');
-  assert(!clientSource.includes("h('option', { value: 'ip' }, 'IP 直连')"),
-    'the separate IP mode in the target popover must be gone (one entry point only)');
-  assert(!clientSource.includes("'data-codesys-online-target-ip': 'true'"),
-    'the popover must not keep its own IP field');
-  // 弹层里那个"指路按钮"也随弹层一起没了：现在根本没有第二处入口。
-  assert(!clientSource.includes("'data-codesys-online-target-ip-entry': 'true'") &&
+  // T110 的 IP 直连行已被用户裁决删除：没有验证成功的现场记录，保留只会误导。
+  // 目标绑定只保留“扫描选中”和“网关 + 节点地址手动填写”两条已验证路径。
+  assert(!clientSource.includes("'data-codesys-scan-ip-row': 'true'") &&
+    !clientSource.includes("'data-codesys-scan-ip': 'true'") &&
+    !clientSource.includes("'data-codesys-scan-ip-port': 'true'") &&
+    !clientSource.includes('const applyDirectIp = async () => {') &&
+    !clientSource.includes('.taskhive-codesys-scan-ip{'),
+    'the unverified IP direct-connect row must stay deleted');
+  assert(!clientSource.includes("h('option', { value: 'ip' }, 'IP 直连')") &&
+    !clientSource.includes("'data-codesys-online-target-ip-entry': 'true'") &&
     !clientSource.includes('扫描设备 / 填 IP…'),
-    'the temporary pointer button must be gone too (the popover itself is deleted)');
-  assert(clientSource.includes('直接填 PLC 的 IP，例如 192.168.31.58（不必先扫描）'),
-    'the IP input must say that scanning is not required');
-  assert(clientSource.includes('.taskhive-codesys-scan-ip{'),
-    'the in-panel IP row must be styled');
+    'no second IP target entry may come back (the popover was already deleted)');
   // 绑定成功后的那句提示（扫描选中 / 手动应用两条路都必须有）。
   assert(clientSource.includes('已绑定 ${picked.device.name || \'\'} ${draft.address}'),
     'a successful scan-pick binding must confirm in the status bar');
@@ -1203,45 +1267,23 @@ gateStage('s9e-9h-online-session');
 }
 
 gateStage('s10-11b-ui-shapes');
-// ── 11b. IP 直连（set_gateway_and_ip_address）──────────────────────────────
-// API 有 8 个重载，含纯字符串版；**没有 getter**，所以设完读不回来 —— 这一点必须
-// 在代码与界面上都如实说明，不能假装能确认。
+// ── 11b. IP 直连已彻底删除（worker / 引擎 / 宿主 / UI 全部不再有入口）────────
 {
   const script = sessionModule.buildOnlineWorkerScript('C:/tmp/w', 'C:/tmp/p.project', { resultPrefix: 'r-' });
   const body = script.slice(script.indexOf('def do_set_target'), script.indexOf('def do_scan'));
-  assert(body.includes('set_gateway_and_ip_address'), 'the worker must be able to retarget by IP');
-  assert(
-    body.includes("set_gateway_and_ip_address(gateway_name, ip_address)"),
-    'the plain-string overload must be used (no System.Net.IPAddress construction needed)',
-  );
-  assert(body.includes("'targetMode': 'ip' if ip_address else 'address'"), 'the target mode must be reported');
-  assert(body.includes("'readBackLimited': bool(ip_address)"), 'IP mode must admit that it cannot be read back');
-  assert(
-    !body.includes('IPAddress.Parse') && !body.includes('import System'),
-    'the worker must not need .NET IPAddress construction',
-  );
-  assert(
-    mainSource.includes("ipAddress: String(args.ipAddress || ''),") &&
-      mainSource.includes("targetMode: result?.targetMode || 'address',"),
-    'the audit record must capture the IP and the addressing mode',
-  );
-  assert(
-    // T110：IP 直连从"目标弹层里的寻址方式开关"搬到了「扫描设备」底部面板里的一行 ——
-    // 能力不变（IP 必填、端口可选），位置改了；两处入口会互相打架，所以只保留一处。
-    clientSource.includes("'data-codesys-scan-ip': 'true'") &&
-      clientSource.includes("'data-codesys-scan-ip-port': 'true'") &&
-      clientSource.includes("'data-codesys-scan-ip-apply': 'true'"),
-    'IP direct connect must offer an IP and an optional port field (now inside the scan panel)',
-  );
-  assert(
-    clientSource.includes("if (!/^\\d{1,3}(\\.\\d{1,3}){3}$/.test(ipAddress))"),
-    'the IP must be validated before it is applied',
-  );
-  assert(
-    clientSource.includes('IP 模式没有读回接口，能否连上只能靠「登录」验证') &&
-      clientSource.includes('IP 模式没有读回接口，能不能连上只能靠随后点「登录」验证'),
-    'the UI must say that IP mode cannot be verified from the workbench',
-  );
+  assert(!body.includes('set_gateway_and_ip_address') && !body.includes("ip_address"),
+    'the worker must no longer support IP direct connection');
+  assert(!body.includes("'targetMode'") && !body.includes('readBackLimited'),
+    'the worker must not keep IP-mode result fields');
+  assert(!engineSource.includes('set_gateway_and_ip_address') &&
+    !engineSource.includes("ipAddress: String(input.ipAddress") &&
+    !mainSource.includes("ipAddress: String(args.ipAddress"),
+    'the engine and audit layer must no longer carry IP target fields');
+  assert(!clientSource.includes("'data-codesys-scan-ip': 'true'") &&
+    !clientSource.includes("'data-codesys-scan-ip-port': 'true'") &&
+    !clientSource.includes("'data-codesys-scan-ip-apply': 'true'") &&
+    !clientSource.includes('const applyDirectIp = async () => {'),
+    'the IP direct-connect UI must stay deleted');
 }
 
 // ── 11c. 更丰富的在线状态（OperatingState 位标志解码）──────────────────────
@@ -1278,6 +1320,10 @@ gateStage('s10-11b-ui-shapes');
       clientSource.includes('`⚠️ PLC ${onlineAppLabel || \'\'} · ${onlineOperationWarnings.join(\' · \')}`'),
     'a warning flag must be visible in the bottom status row, not only on hover',
   );
+  // 正常状态行只留 PLC 状态（用户口径：只保留 PLC 状态就行）；中性设备标志留在
+  // title 里，不再拼进可见文字把状态行拉长。
+  assert(!clientSource.includes("onlineOperationFlags.slice(0, 2).join(' · ')"),
+    'the normal bottom status line must not append neutral device flags');
 }
 
 gateStage('s12-session-ceiling');

@@ -39,13 +39,10 @@ const context = {
   window, document, React: { useEffect: noop }, h: (type, props) => ({ type, props }),
   entries: [{ id: 'codesys', tabId: 'taskhive:codesys', title: 'CODESYS', placement: 'right' }],
   installTaskHiveSkin: noop, openSurface: (id) => surfaces.push(id), surfaceView: () => noop, surfaceIcon: noop,
-  CodesysWorkbenchBoundary: noop, SessionRecordsPanel: noop, DirectorySettingsItem: noop,
-  ModelCatalogSection: noop, PluginInventoryTab: noop, LeftSurfaceActions: noop,
-  installWorkspaceGeometryBridge: () => noop, installNativeNavigationBridge: () => noop,
+  CodesysWorkbenchBoundary: noop, SessionRecordsPanel: noop, DirectorySettingsItem: noop, PluginInventoryTab: noop, installWorkspaceGeometryBridge: () => noop, installNativeNavigationBridge: () => noop,
   installCodesysTaskBridge: () => noop, installWebLoginCardBridge: () => noop,
   // 本分片（80-*）的 apply 会调用 79-* 定义的模型并入；单独加载某个分片时它不在作用域里，
   // 必须给桩。返回 true = 并入成功（生产路径），返回 false 会额外注册一个独立标签。
-  installNativeModelMerge: () => true,
   // 同一个理由：`installCodesysAiChat` 由 shard 78 定义（生产里在同一作用域）。
   installCodesysAiChat: () => noop,
   console: recordingConsole,

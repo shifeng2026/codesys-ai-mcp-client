@@ -57,13 +57,12 @@
  *   logs/                — runtime traces, new on every launch.
  *   workspaces/          — per-user session/working data (GB scale).
  *   profiles/            — per-machine runtime state. Excluded whole, which
- *                          also keeps `profiles/api-credentials.json` out of
  *                          the walk. Credentials must never be hashed into a
  *                          published digest.
  *   *.log, *.tmp         — volatile scratch/trace files.
  *   screenshots          — `screenshots/` dirs and `screenshot*` /
  *                          `*-screenshot.*` files: captured evidence, not code.
- *   api-credentials.json, credentials.json, *.credentials.json
+ *   credentials.json, *.credentials.json
  *                        — defence in depth: any credential-shaped filename is
  *                          skipped anywhere in the tree, not only under
  *                          `profiles/`, so no secret can leak into a digest.
@@ -140,7 +139,6 @@ const EXCLUDED_FILE_NAMES = new Set([
   '.DS_Store',
   'Thumbs.db',
   'desktop.ini',
-  'api-credentials.json',
   'credentials.json',
 ])
 
@@ -662,7 +660,7 @@ function buildManifest({ opts, existing, digestInfo, source, artifact, nowIso, c
       '*.log',
       '*.tmp',
       'screenshot* / *-screenshot.*',
-      'api-credentials.json, credentials.json, *.credentials.json (any depth)',
+      'credentials.json, *.credentials.json (any depth)',
       '.git/, .gh-deploy/, .tmp/, .DS_Store, Thumbs.db, desktop.ini',
     ],
   }

@@ -144,7 +144,7 @@ async function main() {
 
   // ── 3. 前一个会话的脚本"还开着"时，新会话必须完全不碰它 ────────────────────
   {
-    const { engine, jobDir, pending } = createHarness();
+    const { engine, jobDir, pending, projectPath } = createHarness();
     await engine.prepareOnlineSession('direct-1789962559760-4e86cd12', 5000);
     const firstScript = pending[0].scriptPath;
     await engine.prepareOnlineSession('direct-1789962559760-4e86cd12', 5000);
@@ -160,9 +160,22 @@ async function main() {
       path.join(path.dirname(pending[1].scriptPath), `online-command${pending[1].token}.json`),
       'command files must be per-run',
     );
-    const projectCopies = fs.readdirSync(path.join(jobDir, 'snapshots')).filter((name) => name.endsWith('.project'));
+    // 工程副本新布局：snapshots/online-session-<token>/<源工程同名>.project。
+    // 目录带令牌保证唯一，**文件名必须保持源工程名**，否则 CODESYS 的 application
+    // info 会把工程名写成 online-session-...，下一次登录就因编译信息不匹配而替换
+    // 应用、把 PLC 停掉（现场报障）。
+    const snapshotRoot = path.join(jobDir, 'snapshots');
+    const projectCopies = [];
+    for (const entry of fs.readdirSync(snapshotRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      for (const name of fs.readdirSync(path.join(snapshotRoot, entry.name))) {
+        if (name.endsWith('.project')) projectCopies.push(path.join(snapshotRoot, entry.name, name));
+      }
+    }
     assert.strictEqual(projectCopies.length, 1,
       `only the current run's project copy may remain (found ${projectCopies.join(', ')})`);
+    assert.strictEqual(path.basename(projectCopies[0]), path.basename(projectPath),
+      'the online copy must keep the source project filename, so CODESYS application info matches');
     await engine.stopOnlineSession('test');
   }
 
@@ -184,9 +197,9 @@ async function main() {
   // 弹出一个已连接单独提示」。所以绑定必须是**作业级状态**，不能只活在一次会话里。
   {
     const { engine, jobId, jobFile, pending } = createHarness();
-    // 没有绑定过设备：登录/下载/在线修改必须先被拒绝（用户口径：「我都没有绑定设备
+    // 没有绑定过设备：登录/下载必须先被拒绝（用户口径：「我都没有绑定设备
     // 为什么可以登录？明显不合理」——工程文件里配着目标不等于用户选过设备）。
-    for (const action of ['online-login', 'online-download', 'online-change']) {
+    for (const action of ['online-login', 'online-download']) {
       await assert.rejects(
         engine.runOnlineAction(action, { jobId, onlineAuthorization: true }),
         (error) => error.code === 'CODESYS_ONLINE_TARGET_NOT_BOUND',
@@ -252,6 +265,18 @@ async function main() {
       'a superseded start must be stopped, not left running');
     assert(/child\.kill\(\)[\s\S]{0,700}?child\.once\?\.\('exit'/.test(sessionSource),
       'stop() must wait for the kill to land before a new session writes into the same folder');
+  }
+
+  // ── 7. 命令串行 + 状态轮询容错（"在线状态看一会掉了、下一次又回来"的根因） ──
+  {
+    assert(sessionSource.includes('this.sendQueue = Promise.resolve()'),
+      'the online session must serialize commands: one command file, so overlapping sends overwrite each other');
+    assert(sessionSource.includes('async _sendCommand(command, args = {}, timeoutMs = 120000)') &&
+      /send\(command, args = \{\}, timeoutMs = 120000\)[\s\S]{0,400}?this\.sendQueue\.then\(run, run\)/.test(sessionSource),
+      'send() must queue behind the previous command instead of overwriting the command file');
+    const clientSource = fs.readFileSync(path.resolve(appRoot, 'plugins/installed/taskhive-surfaces/dsh/client.js'), 'utf8');
+    assert(clientSource.includes('onlineStatusFailuresRef') && clientSource.includes('onlineStatusFailuresRef.current >= 3'),
+      'a single failed status poll must not flip the workbench to disconnected; only 3 consecutive failures may');
   }
 
   console.log('codesys online session concurrency contract tests passed');

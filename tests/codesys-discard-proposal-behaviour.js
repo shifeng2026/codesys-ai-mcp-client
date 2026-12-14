@@ -104,6 +104,7 @@ async function handWrittenDraftsAreDiscarded () {
   driver.clickTreeRow('GVL_Data')
   driver.typeInEditor('declaration', TYPED_GVL)
   driver.clickTreeRow('PLC_PRG')
+  await driver.settle()
   assert.strictEqual(driver.editorValue('declaration'), TYPED_PLC, '切回来必须看到用户手打的那一段（否则下面的断言是空的）')
   assert.strictEqual(driver.treeChangeState('PLC_PRG'), 'manual', '手写改动必须在项目树上标成待写入')
   assert.strictEqual(driver.treeChangeState('GVL_Data'), 'manual', '另一处草稿同样在案')

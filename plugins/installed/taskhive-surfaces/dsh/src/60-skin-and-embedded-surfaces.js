@@ -1,7 +1,6 @@
     function iconPaths(id) {
       const paths = {
         codesys: [h('rect', { x: 3, y: 4, width: 18, height: 13, rx: 1 }), h('path', { d: 'M8 21h8M12 17v4' })],
-        'web-ai': [h('circle', { cx: 12, cy: 12, r: 8.5 }), h('path', { d: 'M3.8 9h16.4M3.8 15h16.4M12 3.5c2.1 2.4 3.1 5.2 3.1 8.5S14.1 18.1 12 20.5C9.9 18.1 8.9 15.3 8.9 12S9.9 5.9 12 3.5z' })],
         knowledge: [h('path', { d: 'M5 4.5h11a3 3 0 0 1 3 3v12H8a3 3 0 0 0-3 0z' }), h('path', { d: 'M5 4.5v15M8 19.5h11M9 9h6M9 12h6' })],
         charts: [h('path', { d: 'M4 20V10M10 20V4M16 20v-7M22 20H2' })],
         packages: [h('path', { d: 'm12 3 8 4.5v9L12 21l-8-4.5v-9z' }), h('path', { d: 'm4 7.5 8 4.5 8-4.5M12 12v9' })],
@@ -87,7 +86,7 @@
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project{display:flex!important;flex:1 1 auto;flex-wrap:wrap;align-items:center;gap:5px;min-width:0;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-field-label{flex:0 0 auto;font-size:9.5px}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-path{flex:1 1 90px;height:28px;min-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-[data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions{display:flex;flex:0 1 auto;min-width:0;max-width:100%;flex-wrap:wrap;overflow:hidden;gap:4px}
+[data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions{display:flex;flex:1 1 auto;min-width:0;max-width:100%;flex-wrap:wrap;overflow:hidden;gap:4px}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action{flex:0 0 auto;min-height:26px;padding:0 6px;font-size:10px;white-space:nowrap}
 /* 本轮按用户要求反转：**默认只显示图标**（16 个功能在窄栏才放得下），
    容器够宽（≥820px）才把带标签的动作展开成文字。
@@ -95,6 +94,12 @@
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action-text,
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action-icononly{display:inline-flex;align-items:center;justify-content:center;gap:4px;width:26px;min-height:26px;padding:0}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action-label{display:none}
+/* 逐键展开：宽度不够 710px 时不再"全部图标 / 全部文字"二选一，而是由客户端按实测
+   文字宽度依次把**靠前的**动作展开成文字（JS 在 actions 容器上打 .is-label-expanded），
+   后面的动作保持图标。这样中间宽度不会留下整片空白。 */
+[data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action.is-label-expanded{width:auto;padding:0 6px}
+[data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action.is-label-expanded .taskhive-codesys-action-icon{display:none}
+[data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action.is-label-expanded .taskhive-codesys-action-label{display:inline}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action-text .taskhive-codesys-action-icon,
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action-icononly .taskhive-codesys-action-icon{display:block}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action-icononly{width:26px;min-height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center}
@@ -137,15 +142,9 @@
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-address{flex:none;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--th-brand-ink)}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-kind{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--th-ink-3)}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-pick{flex:none;color:var(--th-brand-ink);font-weight:650}
-/* 手动指定目标那一行（网关 + 节点地址 + 用作目标）：与 IP 行同一套排布。 */
+/* 手动指定目标那一行（网关 + 节点地址 + 用作目标）。IP 直连行已删除。 */
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-manual{display:flex;align-items:center;gap:6px;margin-top:6px;padding-top:7px;border-top:1px dashed var(--th-line);flex-wrap:nowrap}
 [data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-manual .taskhive-codesys-online-target-address{flex:1 1 120px}
-/* IP 直连行：就长在扫描面板里（不需要先扫描）。控件本身复用「在线目标」面板的类名，
-   这里只负责这一行的排布，不再自定义输入框外观。 */
-[data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-ip{display:flex;align-items:center;gap:6px;margin-top:6px;padding-top:7px;border-top:1px dashed var(--th-line);flex-wrap:nowrap}
-[data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-ip .taskhive-codesys-online-target-address{flex:1 1 140px}
-[data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-ip .taskhive-codesys-online-target-address.is-port{flex:0 0 84px}
-[data-taskhive-codesys-workbench="true"] .taskhive-codesys-scan-ip-label{flex:none;color:var(--th-ink-3);font-size:9px;font-weight:650;letter-spacing:.04em;text-transform:uppercase}
 /* 绑定工程后隐藏路径框：它的值仍在 DOM 里（桌面探针照旧能读），完整路径移到
    在线组的 title 里。这三个在线图标（约 104px）就由此腾出，顶栏仍是一行。 */
 [data-taskhive-codesys-workbench="true"][data-codesys-bound="true"] .taskhive-codesys-path{display:none}
@@ -187,11 +186,11 @@
    才会显示字」—— 上一版的 820px 是个"凭感觉留的大余量"，它和实测宽度之间留了一条 73px 的
    **死区**（747–820px：明明放得下全文字，却只显示图标）。现在门槛按**实测**取：
    tests/codesys-workbench-compact-layout-contract.js 里那套宽度模型算出全文字一行需要
-   747px（标题 37.5 + 15 个文字动作 595 + 已登录徽章 48 + 15 个 4px 间距 60 + 6px 余量），
-   所以门槛 = 747 + 13px 余量 = 760px：误差被那 13px 吸收，比 820px 提前 60px 出字。
+   约 689px（14 个固定文字动作 + 已登录徽章 + 间距 + 余量；扫描/登录的 aria 单独计），
+   所以门槛 = 689 + 21px 余量 = 710px：误差被这 21px 吸收，比 760px 再提前 50px 出字。
    余量**钉在契约里**（≥ 实测值、≤ 实测值 + 30px），以后再想悄悄拉高门槛会直接红灯。
    :has() 让"有文字标签就显示文字、没有就保持图标"这条规则只写一次。 */
-@container taskhive-codesys (min-width: 760px) {
+@container taskhive-codesys (min-width: 710px) {
   [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action:has(.taskhive-codesys-action-label){width:auto;padding:0 6px}
   [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action:has(.taskhive-codesys-action-label) .taskhive-codesys-action-icon{display:none}
   [data-taskhive-codesys-workbench="true"] .taskhive-codesys-project-actions .taskhive-codesys-action-label{display:inline}
@@ -341,6 +340,48 @@
   --th-error-bg:#fdeeec;
   --th-warn-ink:#754700;
   --th-warn-bg:#fdf7e8;
+}
+/* CODESYS workbench dark palette: the workbench was the only surface still
+   using the light --th-* palette. Every color below maps to the same token the
+   light palette exposes, so behavior and layout stay untouched. */
+body[data-ds-dark-theme] [data-taskhive-codesys-workbench="true"],
+html[data-taskhive-theme="dark"] [data-taskhive-codesys-workbench="true"]{
+  --th-brand:#6d8cff;
+  --th-brand-strong:#8aa3ff;
+  --th-brand-ink:#a9bcff;
+  --th-brand-tint:#1d2945;
+  --th-brand-line:#35456e;
+  --th-surface:#1a1f25;
+  --th-surface-2:#20252c;
+  --th-surface-3:#262c34;
+  --th-line:#343b45;
+  --th-line-strong:#424b58;
+  --th-ink:#e6e8eb;
+  --th-ink-2:#aeb6c1;
+  --th-ink-3:#858f9c;
+  --th-value-bg:#26344c;
+  --th-value-unknown-bg:#262c34;
+  --th-ok:#7dd3a0;
+  --th-ok-tint:#15251c;
+  --th-ok-line:#2d5a43;
+  --th-warn:#f4c46a;
+  --th-warn-tint:#2a2315;
+  --th-warn-line:#5a4824;
+  --th-danger:#ff9b94;
+  --th-error-ink:#ffb3aa;
+  --th-error-bg:#2a1718;
+  --th-warn-ink:#f4c46a;
+  --th-warn-bg:#2a2315;
+  --dsw-alias-bg-layer-1:#1a1f25;
+  --dsw-alias-bg-layer-2:#20252c;
+  --dsw-alias-bg-layer-3:#262c34;
+  --dsw-alias-border-l2:#343b45;
+  --dsw-alias-border-subtle:#343b45;
+  --dsw-alias-label-primary:#e6e8eb;
+  --dsw-alias-label-secondary:#aeb6c1;
+  --dsw-alias-label-tertiary:#858f9c;
+  --dsw-alias-markdown-code-block:#15191e;
+  --dsw-alias-button-tool-bar-fill:#262c34;
 }
 /* Outcome states are semantic, not monochrome: a ready command bar reads as
    success green, a blocked one as amber, and a changed file as brand blue.
@@ -1199,42 +1240,6 @@
       }
     }
 
-    function WebModelSelect() {
-      const [models, setModels] = React.useState([])
-      const [selected, setSelected] = React.useState('')
-      const [busy, setBusy] = React.useState(false)
-      React.useEffect(() => {
-        let disposed = false
-        Promise.resolve(window.taskhive?.listModels?.()).then((catalog) => {
-          if (disposed) return
-          const provider = catalog?.providers?.find((item) => item.id === 'web-ai' && item.state === 'ready')
-          setModels(provider?.models || [])
-          setSelected(catalog?.browserRoute?.modelId || '')
-        }).catch(() => { if (!disposed) setModels([]) })
-        return () => { disposed = true }
-      }, [])
-      if (!models.length) return null
-      const labels = { 'deepseek-web': 'DeepSeek', 'kimi-web': 'Kimi', 'doubao-web': '豆包', 'yuanbao-web': '腾讯元宝', 'qwen-web': '通义千问', 'chatgpt-web': 'ChatGPT', 'claude-web': 'Claude', 'gemini-web': 'Gemini' }
-      const change = async (event) => {
-        const modelId = event.target.value
-        if (!modelId || busy || !window.taskhive?.selectModel) return
-        setBusy(true)
-        try {
-          await window.taskhive.selectModel({ providerId: 'web-ai', modelId })
-          setSelected(modelId)
-          openSurface('web-ai')
-        } finally { setBusy(false) }
-      }
-      return h('select', {
-        value: selected,
-        disabled: busy,
-        onChange: change,
-        'data-taskhive-web-model': 'true',
-        'aria-label': '切换网页 AI 模型',
-        title: '网页 AI：选择后在中央浏览器打开，不作为 Harness 自动推理模型',
-      }, h('option', { value: '' }, '网页 AI'), ...models.map((modelId) => h('option', { key: modelId, value: modelId }, `网页 · ${labels[modelId] || modelId}`)))
-    }
-
     // Surface chrome (Settings / 模型 / 知识库 tabs). These previously
     // fell back to near-black and transparent, which is what made the embedded
     // settings pages read as monochrome wireframes. The TaskHive brand accent
@@ -1252,128 +1257,88 @@
     function DirectorySettingsItem() {
       const [directories, setDirectories] = React.useState({ entries: [] })
       const [draft, setDraft] = React.useState({ id: '', name: '', path: '', gitUrl: '' })
+      const [adding, setAdding] = React.useState(false)
       const [message, setMessage] = React.useState('')
+      const [compare, setCompare] = React.useState({ state: 'idle', result: null })
       const reload = () => Promise.resolve(window.taskhive?.listDirectories?.()).then((value) => setDirectories(value || { entries: [] })).catch((error) => setMessage(error.message))
       React.useEffect(() => { void reload() }, [])
       const update = (id, field, value) => setDirectories((current) => ({ ...current, entries: (current.entries || []).map((entry) => entry.id === id ? { ...entry, [field]: value } : entry) }))
-      const save = async (entry) => { try { setDirectories(await window.taskhive.saveDirectory({ ...entry, previousId: entry.id })); setMessage(`已保存：${entry.name}`) } catch (error) { setMessage(error.message) } }
-      const remove = async (entry) => { try { setDirectories(await window.taskhive.removeDirectory(entry.id)); setMessage(`已删除：${entry.name}`) } catch (error) { setMessage(error.message) } }
-      const add = async () => { try { setDirectories(await window.taskhive.saveDirectory(draft)); setDraft({ id: '', name: '', path: '', gitUrl: '' }); setMessage('目录项已添加') } catch (error) { setMessage(error.message) } }
-      const restore = async () => { try { setDirectories(await window.taskhive.restoreDirectories()); setMessage('已恢复默认目录') } catch (error) { setMessage(error.message) } }
+      const save = async (entry) => { try { setDirectories(await window.taskhive.saveDirectory({ ...entry, previousId: entry.id })); setMessage('已保存') } catch (error) { setMessage(error.message) } }
+      const remove = async (entry) => { try { setDirectories(await window.taskhive.removeDirectory(entry.id)); setMessage('已删除扩展仓库') } catch (error) { setMessage(error.message) } }
+      const add = async () => { try { setDirectories(await window.taskhive.saveDirectory(draft)); setDraft({ id: '', name: '', path: '', gitUrl: '' }); setAdding(false); setMessage('扩展仓库已添加') } catch (error) { setMessage(error.message) } }
+      const restore = async () => { try { setDirectories(await window.taskhive.restoreDirectories()); setMessage('已恢复三个内置仓库，扩展仓库保留') } catch (error) { setMessage(error.message) } }
+      const checkProgram = async () => {
+        setCompare({ state: 'loading', result: null })
+        try {
+          const result = await window.taskhive.compareProgramRepository()
+          setCompare({ state: 'done', result })
+        } catch (error) {
+          setCompare({ state: 'done', result: { ok: false, reason: 'error', message: error.message } })
+        }
+      }
       const fieldStyle = { display: 'grid', minWidth: 0, gap: '4px', color: 'var(--dsw-alias-label-secondary, #666)', fontSize: '12px' }
       const inputStyle = { ...surfaceStyles.input, width: '100%', boxSizing: 'border-box' }
-      const actionsStyle = { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }
-      const cardStyle = { display: 'grid', minWidth: 0, gap: '9px', padding: '10px', border: '1px solid var(--dsw-alias-border-subtle, rgba(127,127,127,.22))', borderRadius: '8px', background: 'var(--dsw-alias-bg-layer-1, transparent)' }
-      const fieldsStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', minWidth: 0, gap: '8px' }
+      const rowStyle = { display: 'grid', gap: '8px', padding: '9px 11px', border: '1px solid var(--dsw-alias-border-subtle, rgba(127,127,127,.2))', borderRadius: '9px', background: 'var(--dsw-alias-bg-layer-1, transparent)' }
+      const lineStyle = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: '8px', alignItems: 'center', minWidth: 0 }
+      const fieldsStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: '7px', minWidth: 0 }
+      const badgeStyle = { fontSize: '11px', padding: '1px 6px', borderRadius: '999px', color: 'var(--dsw-alias-label-secondary, #666)', background: 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,.1))' }
+      const builtinIds = ['program', 'plugins', 'knowledge']
+      const entries = [...(directories.entries || [])].sort((left, right) => {
+        const leftIndex = builtinIds.indexOf(left.id)
+        const rightIndex = builtinIds.indexOf(right.id)
+        if (leftIndex >= 0 && rightIndex >= 0) return leftIndex - rightIndex
+        if (leftIndex >= 0) return -1
+        if (rightIndex >= 0) return 1
+        return String(left.name || left.id).localeCompare(String(right.name || right.id), 'zh-CN')
+      })
+      const compareText = (result) => {
+        if (!result) return ''
+        if (result.reason === 'not-git') return '不是 Git 仓库'
+        if (result.reason === 'no-remote') return '未配置远端'
+        if (result.reason === 'no-upstream') return '没有可对比的远端分支'
+        if (result.reason === 'git-unavailable') return '未安装 Git'
+        if (result.reason === 'fetch-failed') return '拉取远端失败'
+        if (result.reason) return result.message || '检查失败'
+        if (result.status === 'up-to-date') return '已是最新'
+        if (result.status === 'behind') return '落后 ' + result.behind + ' 个提交'
+        if (result.status === 'ahead') return '本地领先 ' + result.ahead + ' 个提交'
+        if (result.status === 'diverged') return '本地与远端已分叉'
+        return '已检查'
+      }
       return h('details', { 'data-taskhive-settings-directories': 'true', style: { padding: '10px 0', borderTop: '1px solid var(--dsw-alias-border-subtle, rgba(127,127,127,.2))' } },
         h('summary', { title: '展开并编辑 TaskHive 工作目录与 Git 仓库地址', style: { cursor: 'pointer', fontWeight: 400, userSelect: 'none' } }, '工作目录与仓库'),
         h('div', { 'data-directory-list': 'true', style: { display: 'grid', minWidth: 0, gap: '8px', marginTop: '10px' } },
-          ...(directories.entries || []).map((entry) => h('section', { key: entry.id, 'data-directory-row': entry.id, style: cardStyle },
-            h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(86px,auto) minmax(140px,1fr) auto', minWidth: 0, gap: '8px', alignItems: 'center' } },
-              h('code', { title: entry.id, style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--dsw-alias-label-secondary, #666)', fontSize: '12px' } }, entry.id),
-              h('label', { style: fieldStyle }, h('span', null, '名称'), h('input', { style: inputStyle, value: entry.name, 'aria-label': `${entry.id} 名称`, onChange: (event) => update(entry.id, 'name', event.target.value) })),
-              h('span', { 'data-directory-actions': 'true', style: actionsStyle },
+          ...entries.map((entry) => h('section', { key: entry.id, 'data-directory-row': entry.id, style: rowStyle },
+            h('div', { style: lineStyle },
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 } },
+                h('strong', { style: { fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, entry.name || entry.id),
+                h('code', { style: { color: 'var(--dsw-alias-label-secondary, #666)', fontSize: '11px' } }, entry.id),
+                entry.builtin === true ? h('span', { style: badgeStyle }, '内置') : h('span', { style: badgeStyle }, '扩展')),
+              h('span', { 'data-directory-actions': 'true', style: { display: 'flex', gap: '6px', alignItems: 'center' } },
                 h('button', { type: 'button', style: surfaceStyles.button, title: '保存目录项', onClick: () => save(entry) }, '保存'),
-                h('button', { type: 'button', style: surfaceStyles.button, title: '删除目录项', onClick: () => remove(entry) }, '删除'))),
+                entry.builtin === true ? null : h('button', { type: 'button', style: surfaceStyles.button, title: '删除扩展仓库', onClick: () => remove(entry) }, '删除'))),
             h('div', { style: fieldsStyle },
-              h('label', { style: fieldStyle }, h('span', null, '绝对路径'), h('input', { style: inputStyle, value: entry.path, title: entry.path, 'aria-label': `${entry.id} 绝对路径`, onChange: (event) => update(entry.id, 'path', event.target.value) })),
-              h('label', { style: fieldStyle }, h('span', null, 'Git 仓库地址'), h('input', { style: inputStyle, value: entry.gitUrl || '', placeholder: 'https:// / ssh:// / git@ / file://', 'aria-label': `${entry.id} Git 地址`, onChange: (event) => update(entry.id, 'gitUrl', event.target.value) }))))),
-          h('section', { 'data-directory-row': 'new', style: { ...cardStyle, borderStyle: 'dashed' } },
-            h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(100px,.7fr) minmax(150px,1fr) auto', minWidth: 0, gap: '8px', alignItems: 'end' } },
-              h('label', { style: fieldStyle }, h('span', null, 'ID'), h('input', { style: inputStyle, value: draft.id, placeholder: 'custom-id', 'aria-label': '新目录 ID', onChange: (event) => setDraft({ ...draft, id: event.target.value }) })),
-              h('label', { style: fieldStyle }, h('span', null, '名称'), h('input', { style: inputStyle, value: draft.name, placeholder: '显示名称', 'aria-label': '新目录名称', onChange: (event) => setDraft({ ...draft, name: event.target.value }) })),
-              h('span', { 'data-directory-actions': 'true', style: actionsStyle }, h('button', { type: 'button', style: surfaceStyles.button, title: '添加自定义目录项', onClick: add }, '添加'))),
-            h('div', { style: fieldsStyle },
-              h('label', { style: fieldStyle }, h('span', null, '绝对路径'), h('input', { style: inputStyle, value: draft.path, placeholder: 'C:\\absolute\\path', 'aria-label': '新目录绝对路径', onChange: (event) => setDraft({ ...draft, path: event.target.value }) })),
-              h('label', { style: fieldStyle }, h('span', null, 'Git 仓库地址'), h('input', { style: inputStyle, value: draft.gitUrl, placeholder: '可选 Git 地址', 'aria-label': '新目录 Git 地址', onChange: (event) => setDraft({ ...draft, gitUrl: event.target.value }) }))),
-          h('div', { style: { ...actionsStyle, justifyContent: 'space-between' } },
-            message ? h('span', { role: 'status', style: { color: 'var(--dsw-alias-label-secondary, #666)' } }, message) : h('span'),
-            h('button', { type: 'button', style: surfaceStyles.button, title: '恢复八个默认工作目录', onClick: restore }, '恢复默认')))))
-    }
-
-    function ModelCatalogSection() {
-      const [catalog, setCatalog] = React.useState(null)
-      const [draft, setDraft] = React.useState({ providerId: '', name: '', modelId: '', kind: 'api', endpoint: '', apiKey: '', protocol: 'openai' })
-      // Per-provider credential drafts, keyed by provider id. Kept separate from
-      // `catalog` so a typed key is never round-tripped back from the host (the
-      // host only ever sends a mask).
-      const [credentials, setCredentials] = React.useState({})
-      const [message, setMessage] = React.useState('')
-      const reload = () => Promise.resolve(window.taskhive?.listModels?.()).then(setCatalog).catch((error) => setMessage(error.message))
-      React.useEffect(() => { void reload() }, [])
-      const toggle = async (providerId, modelId, visible) => { try { await window.taskhive.setModelVisible({ providerId, modelId, visible }); setMessage('已保存；模型目录将在约 1 秒后刷新（Harness 需要重新载入模型表），刷新后新勾选的模型会出现在输入框模型选择中'); await reload() } catch (error) { setMessage(error.message) } }
-      const add = async () => {
-        try {
-          const result = await window.taskhive.addCustomModel({ ...draft, visible: true })
-          setDraft({ providerId: '', name: '', modelId: '', kind: 'api', endpoint: '', apiKey: '', protocol: 'openai' })
-          setMessage(result?.state === 'ready'
-            ? '自定义模型已加入目录并可用于对话'
-            : `自定义模型已加入目录，但仍是 ${result?.state || 'unconfigured'}：请补全服务地址与 API Key`)
-          await reload()
-        } catch (error) { setMessage(error.message) }
-      }
-      const remove = async (providerId) => { try { await window.taskhive.removeCustomModel(providerId); await reload() } catch (error) { setMessage(error.message) } }
-      // Saving a credential restarts the Harness so the key reaches its
-      // environment; report that plainly because it briefly drops the session.
-      const saveCredential = async (provider) => {
-        const entry = credentials[provider.id] || {}
-        try {
-          const result = await window.taskhive.setModelCredential({
-            providerId: provider.id,
-            endpoint: entry.endpoint === undefined ? undefined : entry.endpoint,
-            apiKey: entry.apiKey === undefined ? undefined : entry.apiKey,
-          })
-          setCredentials({ ...credentials, [provider.id]: {} })
-          setMessage(`${provider.name}：${result.state === 'ready' ? '已就绪' : '仍缺少服务地址或 API Key'} · Harness 已重启以载入凭据`)
-          await reload()
-        } catch (error) { setMessage(error.message) }
-      }
-      const credentialDraft = (provider) => credentials[provider.id] || {}
-      const setCredentialDraft = (provider, patch) => setCredentials({ ...credentials, [provider.id]: { ...credentialDraft(provider), ...patch } })
-      const isConfigurable = (provider) => ['api', 'local'].includes(provider.kind)
-      return h('section', { 'data-taskhive-model-settings': 'true', style: surfaceStyles.column },
-        h('div', null, h('h2', { style: { margin: 0, font: 'inherit', fontSize: '13px', fontWeight: 400 } }, '模型'), h('p', { style: { margin: '5px 0 0', color: 'var(--dsw-alias-label-secondary, #666)' } }, '统一管理 Codex、Claude、DeepSeek 等 API、本地与网页模型；勾选项才会进入输入框模型目录。API Key 只保存在本机并只注入 Harness 子进程环境，不会回传界面。')),
-        ...(catalog?.providers || []).map((provider) => h('section', { key: provider.id, style: { padding: '0 12px', border: '1px solid var(--dsw-alias-border-subtle, rgba(127,127,127,.22))', borderRadius: '8px' } },
-          h('div', { style: surfaceStyles.row }, h('span', null, h('strong', null, provider.name), h('small', { style: { display: 'block', color: 'var(--dsw-alias-label-secondary, #666)' } }, `${provider.state} · ${provider.authentication || '未声明认证'} · ${provider.vision?.state === 'ready' ? '视觉已就绪' : provider.kind === 'web' ? '网页模型不接管视觉' : '视觉未接入'}`)), provider.custom ? h('button', { type: 'button', style: surfaceStyles.button, title: '删除自定义模型提供方', onClick: () => remove(provider.id) }, '删除') : null),
-          ...(provider.models || []).map((modelId) => h('label', { key: modelId, style: { ...surfaceStyles.row, cursor: 'pointer' }, title: '控制此模型是否出现在输入框模型选择中' }, h('span', null, modelId), h('input', { type: 'checkbox', checked: catalog.visibility?.[`${provider.id}::${modelId}`] !== false, onChange: (event) => toggle(provider.id, modelId, event.target.checked), 'aria-label': `${modelId} 在输入框显示` }))),
-          // Credential row. The advertised endpoint is a real value read back
-          // from the catalog, so a configured provider shows what it will call.
-          isConfigurable(provider) ? h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1.4fr) auto', gap: '7px', padding: '6px 0 10px' } },
-            h('input', {
-              style: surfaceStyles.input,
-              value: credentialDraft(provider).endpoint ?? provider.endpoint ?? '',
-              placeholder: '服务地址，例如 https://api.deepseek.com',
-              'aria-label': `${provider.name} 服务地址`,
-              title: 'OpenAI 兼容或 Anthropic 兼容的基础地址',
-              onChange: (event) => setCredentialDraft(provider, { endpoint: event.target.value }),
-            }),
-            h('input', {
-              style: surfaceStyles.input,
-              type: 'password',
-              value: credentialDraft(provider).apiKey ?? '',
-              placeholder: provider.hasApiKey ? `已保存 ${provider.apiKeyMasked || '•'}（输入以替换）` : `API Key（环境变量 ${provider.apiKeyEnv || '-'}）`,
-              'aria-label': `${provider.name} API Key`,
-              title: '仅保存在本机 profiles/api-credentials.json，并注入 Harness 子进程环境',
-              onChange: (event) => setCredentialDraft(provider, { apiKey: event.target.value }),
-            }),
-            h('button', { type: 'button', style: surfaceStyles.button, title: '保存服务地址与 API Key，并重启 Harness 使其生效', 'data-taskhive-save-credential': provider.id, onClick: () => saveCredential(provider) }, '保存凭据'),
-          ) : null,
-        )),
-        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr)) auto', gap: '7px', paddingTop: '6px' } },
-          h('input', { style: surfaceStyles.input, value: draft.providerId, placeholder: 'Provider ID', 'aria-label': '自定义 Provider ID', onChange: (event) => setDraft({ ...draft, providerId: event.target.value }) }),
-          h('input', { style: surfaceStyles.input, value: draft.name, placeholder: '显示名称', 'aria-label': '自定义模型显示名称', onChange: (event) => setDraft({ ...draft, name: event.target.value }) }),
-          h('input', { style: surfaceStyles.input, value: draft.modelId, placeholder: 'Model ID', 'aria-label': '自定义 Model ID', onChange: (event) => setDraft({ ...draft, modelId: event.target.value }) }),
-          h('select', { style: surfaceStyles.input, value: draft.kind, 'aria-label': '自定义模型类型', onChange: (event) => setDraft({ ...draft, kind: event.target.value }) }, h('option', { value: 'api' }, 'API'), h('option', { value: 'local' }, '本地')),
-          h('button', { type: 'button', style: surfaceStyles.button, title: '添加自定义模型', onClick: add }, '添加'),
-        ),
-        // Custom API endpoints need the same two fields the adapter reads.
-        draft.kind === 'api' ? h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)', gap: '7px' } },
-          h('input', { style: surfaceStyles.input, value: draft.endpoint, placeholder: '服务地址，例如 https://api.openai.com/v1', 'aria-label': '自定义模型服务地址', onChange: (event) => setDraft({ ...draft, endpoint: event.target.value }) }),
-          h('input', { style: surfaceStyles.input, type: 'password', value: draft.apiKey, placeholder: 'API Key（可留空后补）', 'aria-label': '自定义模型 API Key', onChange: (event) => setDraft({ ...draft, apiKey: event.target.value }) }),
-          h('select', { style: surfaceStyles.input, value: draft.protocol, 'aria-label': '自定义模型协议', title: '协议决定请求格式：OpenAI 兼容 / Anthropic 兼容', onChange: (event) => setDraft({ ...draft, protocol: event.target.value }) }, h('option', { value: 'openai' }, 'OpenAI 兼容'), h('option', { value: 'anthropic' }, 'Anthropic 兼容')),
-        ) : null,
-        message ? h('div', { role: 'status', style: { color: 'var(--dsw-alias-label-secondary, #666)' } }, message) : null,
-      )
+              h('label', { style: fieldStyle }, h('span', null, '路径'), h('input', { style: inputStyle, value: entry.path, title: entry.path, 'aria-label': (entry.id + ' 路径'), onChange: (event) => update(entry.id, 'path', event.target.value) })),
+              h('label', { style: fieldStyle }, h('span', null, 'Git 仓库地址'), h('input', { style: inputStyle, value: entry.gitUrl || '', placeholder: 'https:// / ssh:// / git@ / file://', 'aria-label': (entry.id + ' Git 地址'), onChange: (event) => update(entry.id, 'gitUrl', event.target.value) }))),
+            entry.id === 'program' ? h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' } },
+              h('button', { type: 'button', style: surfaceStyles.button, 'data-directory-compare': 'program', disabled: compare.state === 'loading', title: '只读取远端状态，不修改程序文件', onClick: checkProgram }, compare.state === 'loading' ? '检查中…' : '检查远端更新'),
+              compare.state === 'done' && compare.result ? h('span', { role: 'status', style: { fontSize: '12px', color: compare.result.ok ? 'var(--dsw-alias-label-secondary, #666)' : 'var(--dsw-alias-state-error-primary, #c33)' } },
+                compareText(compare.result),
+                compare.result.ok && compare.result.branch ? h('span', { style: { color: 'var(--dsw-alias-label-tertiary, #888)' } }, ' · ' + compare.result.branch) : null,
+                compare.result.ok && compare.result.commits && compare.result.commits.length ? h('div', { style: { marginTop: '4px', color: 'var(--dsw-alias-label-tertiary, #888)', fontSize: '11px' } }, compare.result.commits.slice(0, 3).map((commit) => h('div', { key: commit.sha + commit.subject }, commit.sha + ' ' + commit.subject))) : null) : null) : null)),
+          h('section', { 'data-directory-row': 'new', style: { ...rowStyle, borderStyle: 'dashed' } },
+            h('div', { style: lineStyle },
+              h('button', { type: 'button', style: surfaceStyles.button, 'data-directory-add': 'true', onClick: () => setAdding((value) => !value), title: '添加扩展仓库' }, adding ? '收起扩展仓库' : '+ 添加扩展仓库'),
+              h('span', { style: { color: 'var(--dsw-alias-label-secondary, #666)', fontSize: '12px' } }, '扩展仓库可自由增删；三个内置仓库固定保留')),
+            adding ? h('div', { style: fieldsStyle },
+              h('label', { style: fieldStyle }, h('span', null, 'ID'), h('input', { style: inputStyle, value: draft.id, placeholder: 'custom-id', 'aria-label': '新仓库 ID', onChange: (event) => setDraft({ ...draft, id: event.target.value }) })),
+              h('label', { style: fieldStyle }, h('span', null, '名称'), h('input', { style: inputStyle, value: draft.name, placeholder: '扩展仓库', 'aria-label': '新仓库名称', onChange: (event) => setDraft({ ...draft, name: event.target.value }) })),
+              h('label', { style: fieldStyle }, h('span', null, '路径'), h('input', { style: inputStyle, value: draft.path, placeholder: 'C:\\absolute\\path', 'aria-label': '新仓库路径', onChange: (event) => setDraft({ ...draft, path: event.target.value }) })),
+              h('label', { style: fieldStyle }, h('span', null, 'Git 仓库地址'), h('input', { style: inputStyle, value: draft.gitUrl, placeholder: '可选 Git 地址', 'aria-label': '新仓库 Git 地址', onChange: (event) => setDraft({ ...draft, gitUrl: event.target.value }) })),
+              h('div', { style: { display: 'flex', justifyContent: 'flex-end' } }, h('button', { type: 'button', style: surfaceStyles.button, title: '添加扩展仓库', onClick: add }, '添加'))) : null),
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+            message ? h('span', { role: 'status', style: { color: 'var(--dsw-alias-label-secondary, #666)', fontSize: '12px' } }, message) : h('span'),
+            h('button', { type: 'button', style: surfaceStyles.button, title: '恢复三个内置仓库，保留扩展仓库', onClick: restore }, '恢复内置仓库'))))
     }
 
     function PluginInventoryTab() {

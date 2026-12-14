@@ -20,6 +20,7 @@ class RepositoryManager {
     this.base = path.join(root, this.config.root); this.staging = path.join(root, this.config.staging); this.backups = path.join(root, this.config.backups); this.catalogPath = path.join(root, this.kind, 'catalog.json');
     this.cardsPath = kind === 'knowledge' ? path.join(root, 'knowledge', 'cards.json') : null;
     this.booksPath = kind === 'knowledge' ? path.join(root, 'knowledge', 'books.json') : null;
+    this.trashPath = kind === 'knowledge' ? path.join(root, 'knowledge', 'trash.json') : null;
     this.syncPath = kind === 'knowledge' ? path.join(root, 'knowledge', 'sync-state.json') : null;
     for (const dir of [this.base, this.staging, this.backups]) fs.mkdirSync(dir, { recursive: true });
   }
@@ -81,6 +82,226 @@ class RepositoryManager {
     const state = this.cardsState(); const card = (state.cards || []).find((item) => item.id === id); if (!card) throw new Error(`知识卡片不存在：${id}`);
     const next = decision === 'approve' ? 'approved' : decision === 'reject' ? 'rejected' : null; if (!next) throw new Error('审核结果必须是 approve 或 reject');
     state.revision += 1; card.status = next; card.revision = state.revision; card.updatedAt = new Date().toISOString(); this.saveCards(state); return card;
+  }
+  updateCard(id, patch = {}) {
+    const state = this.cardsState();
+    const card = (state.cards || []).find((item) => String(item.id) === String(id));
+    if (!card) throw new Error(`知识卡片不存在：${id}`);
+    const title = patch.title == null ? String(card.title || '') : String(patch.title).trim();
+    const content = patch.content == null ? String(card.content || '') : String(patch.content).trim();
+    if (!title || !content) throw new Error('知识卡片需要标题和内容');
+    card.title = title.slice(0, 300);
+    card.content = content.slice(0, 200000);
+    if (Array.isArray(patch.tags)) card.tags = patch.tags.map((tag) => String(tag).trim()).filter(Boolean).slice(0, 20);
+    if (patch.category !== undefined) {
+      const next = String(patch.category == null ? '' : patch.category).trim().slice(0, 40);
+      if (next) card.category = next;
+      else delete card.category;
+    }
+    card.evidenceHash = crypto.createHash('sha256').update(`${card.title}\n${card.content}`).digest('hex');
+    card.updatedAt = new Date().toISOString();
+    state.revision += 1;
+    card.revision = state.revision;
+    this.saveCards(state);
+    return card;
+  }
+  // 删除前备份 + 回收站。卡片和书本都不再从磁盘直接消失：
+  // 卡片进入 trash.json；书本删除只解除归类，同时记录每张卡的原目录。
+  // 任何删除在写入前先复制 cards.json / books.json 到 knowledge/backups。
+  backupKnowledge(reason = 'manual') {
+    const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+    const suffix = `${stamp}-${Date.now().toString(36)}-${String(reason || 'manual').replace(/[^a-z0-9_-]/gi, '_').slice(0, 40)}`;
+    const dir = path.join(this.backups, suffix);
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      for (const file of [this.cardsPath, this.booksPath]) {
+        if (file && fs.existsSync(file)) fs.copyFileSync(file, path.join(dir, path.basename(file)));
+      }
+    } catch (error) {
+      throw new Error(`删除前备份失败，已取消操作：${(error && error.message) || error}`);
+    }
+    return dir;
+  }
+
+  trashState() {
+    if (!this.trashPath) throw new Error('仅知识库支持回收站');
+    return readJson(this.trashPath, { version: 1, revision: 0, items: [] }, { label: '知识回收站 knowledge/trash.json' });
+  }
+
+  saveTrash(value) { writeJson(this.trashPath, value); }
+
+  listTrash() {
+    const state = this.trashState();
+    return (state.items || []).slice().sort((a, b) => String(b.deletedAt || '').localeCompare(String(a.deletedAt || '')));
+  }
+
+  deleteCard(id) {
+    const state = this.cardsState();
+    const index = (state.cards || []).findIndex((item) => String(item.id) === String(id));
+    if (index < 0) throw new Error(`知识卡片不存在：${id}`);
+    const backup = this.backupKnowledge('delete-card');
+    const [removed] = state.cards.splice(index, 1);
+    state.revision += 1;
+    this.saveCards(state);
+    const trash = this.trashState();
+    const trashId = `card-${Date.now().toString(36)}-${removed.id}`;
+    trash.revision = Number(trash.revision || 0) + 1;
+    trash.items = [{ id: trashId, kind: 'card', card: removed, deletedAt: new Date().toISOString(), backup }, ...(trash.items || [])];
+    this.saveTrash(trash);
+    return { deleted: true, id: removed.id, cardId: removed.id, trashId, title: removed.title || '' };
+  }
+
+  deleteCards(ids) {
+    const wanted = new Set((Array.isArray(ids) ? ids : []).map((id) => String(id)));
+    if (!wanted.size) throw new Error('没有选中任何卡片');
+    const state = this.cardsState();
+    const cardsToTrash = (state.cards || []).filter((card) => wanted.has(String(card.id)));
+    if (!cardsToTrash.length) throw new Error('选中的卡片不存在');
+    const backup = this.backupKnowledge('delete-cards');
+    state.cards = (state.cards || []).filter((card) => !wanted.has(String(card.id)));
+    state.revision += 1;
+    this.saveCards(state);
+    const trash = this.trashState();
+    const trashId = `cards-${Date.now().toString(36)}`;
+    trash.revision = Number(trash.revision || 0) + 1;
+    trash.items = [{ id: trashId, kind: 'cards', cards: cardsToTrash, deletedAt: new Date().toISOString(), backup }, ...(trash.items || [])];
+    this.saveTrash(trash);
+    return { deleted: true, ids: cardsToTrash.map((card) => String(card.id)), moved: cardsToTrash.length, trashId };
+  }
+
+  // 删除一本书 = 书本连同其卡片一起进入回收站。这样不会留下一个「未分类」假书；
+  // 撤销/恢复时按原 card 对象整张放回。
+  deleteBook(name, ids) {
+    const book = String(name == null ? '' : name).trim().slice(0, 40);
+    if (!book) throw new Error('书名不能为空');
+    const wanted = new Set((Array.isArray(ids) ? ids : []).map((id) => String(id)));
+    const state = this.cardsState();
+    const cardsToTrash = (state.cards || []).filter((card) => String(card.category || '') === book || wanted.has(String(card.id)));
+    if (!cardsToTrash.length) throw new Error(`书本不存在或没有可删除的卡片：${book}`);
+    const backup = this.backupKnowledge('delete-book');
+    const trashIds = new Set(cardsToTrash.map((card) => String(card.id)));
+    state.cards = (state.cards || []).filter((card) => !trashIds.has(String(card.id)));
+    state.revision += 1;
+    this.saveCards(state);
+    const books = this.booksState();
+    books.books = books.books || {};
+    const previousMeta = books.books[book] || null;
+    delete books.books[book];
+    this.saveBooks(books);
+    const trash = this.trashState();
+    const trashId = `book-${Date.now().toString(36)}-${book.slice(0, 20)}`;
+    trash.revision = Number(trash.revision || 0) + 1;
+    trash.items = [{ id: trashId, kind: 'book', book, cards: cardsToTrash, previousMeta, deletedAt: new Date().toISOString(), backup }, ...(trash.items || [])];
+    this.saveTrash(trash);
+    return { deleted: true, book, moved: cardsToTrash.length, trashId };
+  }
+
+  mergeBooks(from, to, ids) {
+    const source = String(from == null ? '' : from).trim().slice(0, 40);
+    const target = String(to == null ? '' : to).trim().slice(0, 40);
+    if (!source || !target) throw new Error('合并书本需要来源和目标');
+    if (source === target) throw new Error('不能把一本书合并到它自己');
+    const wanted = new Set((Array.isArray(ids) ? ids : []).map((id) => String(id)));
+    const state = this.cardsState();
+    const affected = (state.cards || []).filter((card) => String(card.category || '') === source || wanted.has(String(card.id)));
+    if (!affected.length) throw new Error(`来源书本不存在或没有卡片：${source}`);
+    this.backupKnowledge('merge-books');
+    state.revision += 1;
+    for (const card of affected) {
+      card.category = target;
+      card.updatedAt = new Date().toISOString();
+      card.revision = state.revision;
+    }
+    this.saveCards(state);
+    const books = this.booksState();
+    books.books = books.books || {};
+    const sourceMeta = books.books[source] || null;
+    const targetMeta = books.books[target] || null;
+    if (sourceMeta || targetMeta) books.books[target] = { ...(sourceMeta || {}), ...(targetMeta || {}) };
+    delete books.books[source];
+    this.saveBooks(books);
+    return { merged: true, from: source, to: target, cards: affected.length };
+  }
+
+  restoreTrash(id) {
+    const trash = this.trashState();
+    const index = (trash.items || []).findIndex((item) => String(item.id) === String(id));
+    if (index < 0) throw new Error(`回收站项目不存在：${id}`);
+    const item = trash.items[index];
+    this.backupKnowledge(`restore-${item.kind || 'item'}`);
+    if (item.kind === 'card' && item.card) {
+      const state = this.cardsState();
+      if ((state.cards || []).some((card) => String(card.id) === String(item.card.id))) throw new Error(`卡片已经存在，不能恢复：${item.card.id}`);
+      state.revision += 1;
+      const card = { ...item.card, revision: state.revision, updatedAt: new Date().toISOString() };
+      state.cards = [card, ...(state.cards || [])];
+      this.saveCards(state);
+      trash.items.splice(index, 1);
+      trash.revision = Number(trash.revision || 0) + 1;
+      this.saveTrash(trash);
+      return { restored: true, kind: 'card', id: card.id };
+    }
+    if (item.kind === 'cards' && Array.isArray(item.cards)) {
+      const state = this.cardsState();
+      const existing = new Set((state.cards || []).map((card) => String(card.id)));
+      const restorable = item.cards.filter((card) => card && card.id && !existing.has(String(card.id)));
+      if (restorable.length) {
+        state.revision += 1;
+        state.cards = [...restorable.map((card) => ({ ...card, revision: state.revision })), ...(state.cards || [])];
+        this.saveCards(state);
+      }
+      trash.items.splice(index, 1);
+      trash.revision = Number(trash.revision || 0) + 1;
+      this.saveTrash(trash);
+      return { restored: true, kind: 'cards', cards: restorable.length };
+    }
+    if (item.kind === 'book') {
+      const state = this.cardsState();
+      let restoredCards = 0;
+      if (Array.isArray(item.cards) && item.cards.length) {
+        const existing = new Set((state.cards || []).map((card) => String(card.id)));
+        const restorable = item.cards.filter((card) => card && card.id && !existing.has(String(card.id)));
+        if (restorable.length) {
+          state.revision += 1;
+          state.cards = [...restorable.map((card) => ({ ...card, revision: state.revision })), ...(state.cards || [])];
+          restoredCards = restorable.length;
+          this.saveCards(state);
+        }
+      } else {
+        const wanted = new Set((item.cardIds || []).map((cardId) => String(cardId)));
+        for (const card of state.cards || []) {
+          if (!wanted.has(String(card.id))) continue;
+          card.category = item.book;
+          card.updatedAt = new Date().toISOString();
+          restoredCards += 1;
+        }
+        if (restoredCards) {
+          state.revision += 1;
+          for (const card of state.cards || []) if (wanted.has(String(card.id))) card.revision = state.revision;
+          this.saveCards(state);
+        }
+      }
+      const books = this.booksState();
+      books.books = books.books || {};
+      if (item.previousMeta) books.books[item.book] = item.previousMeta;
+      this.saveBooks(books);
+      trash.items.splice(index, 1);
+      trash.revision = Number(trash.revision || 0) + 1;
+      this.saveTrash(trash);
+      return { restored: true, kind: 'book', book: item.book, cards: restoredCards };
+    }
+    throw new Error('回收站项目类型无法恢复');
+  }
+
+  purgeTrash(id) {
+    const trash = this.trashState();
+    const index = (trash.items || []).findIndex((item) => String(item.id) === String(id));
+    if (index < 0) throw new Error(`回收站项目不存在：${id}`);
+    this.backupKnowledge('purge-trash');
+    const [removed] = trash.items.splice(index, 1);
+    trash.revision = Number(trash.revision || 0) + 1;
+    this.saveTrash(trash);
+    return { purged: true, kind: removed.kind || '', id: removed.id };
   }
   // T141：用户可**自己整理目录** —— 把卡片归到某本"书（目录）"，或清空让它回到自动分类。
   setCardCategory(id, category) {

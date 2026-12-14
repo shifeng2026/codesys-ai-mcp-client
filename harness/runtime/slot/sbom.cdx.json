@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:23ea46a3-c6e4-4909-9b0c-801cb62f7088",
+  "serialNumber": "urn:uuid:153c475f-0a4c-41d2-b3c7-34c126ae2575",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-09-08T04:04:31Z",
+    "timestamp": "2026-12-01T00:00:00Z",
     "tools": {
       "components": [
         {
@@ -19,8 +19,8 @@
     "component": {
       "type": "application",
       "name": "@deepseek-ai/dsh",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh@0.1.3-alpha.2",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh@0.2.2-rc.5",
       "description": "DeepSeek Harness runtime embedded in the TaskHive Electron app (slot payload)."
     },
     "properties": [
@@ -30,7 +30,7 @@
       },
       {
         "name": "taskhive:slot.closure.sha256",
-        "value": "23ea46a3c6e4b9091b0c801cb62f7088915cdbddc624a043cc05a200c4d3013d"
+        "value": "153c475f0a4c31d233c734c126ae25755e4f4edd0cdc820de08f9607cf17cc16"
       },
       {
         "name": "taskhive:payload.contentGraph.algorithm",
@@ -38,11 +38,11 @@
       },
       {
         "name": "taskhive:payload.contentGraph.sha256",
-        "value": "1c4eb82e9d4a70086862e4d011ae71d2ad35d6274863ad1ea7498b50df77e239"
+        "value": "5f37be83dd61f80d343315ebcf59c0d6033968ed029e2dbc17d57203b63d40d9"
       },
       {
         "name": "taskhive:sbom.timestamp.source",
-        "value": "payload-max-file-mtime"
+        "value": "cli:--timestamp"
       },
       {
         "name": "taskhive:sbom.discovery.rule",
@@ -50,7 +50,7 @@
       },
       {
         "name": "taskhive:sbom.componentCount",
-        "value": "618"
+        "value": "602"
       },
       {
         "name": "taskhive:sbom.serialNumber.derivation",
@@ -68,152 +68,122 @@
     {
       "type": "library",
       "name": "@anthropic-ai/sdk",
-      "version": "0.123.0",
-      "purl": "pkg:npm/%40anthropic-ai/sdk@0.123.0"
-    },
-    {
-      "type": "library",
-      "name": "@aws-crypto/sha256-browser",
-      "version": "5.2.0",
-      "purl": "pkg:npm/%40aws-crypto/sha256-browser@5.2.0"
-    },
-    {
-      "type": "library",
-      "name": "@aws-crypto/sha256-js",
-      "version": "5.2.0",
-      "purl": "pkg:npm/%40aws-crypto/sha256-js@5.2.0"
-    },
-    {
-      "type": "library",
-      "name": "@aws-crypto/supports-web-crypto",
-      "version": "5.2.0",
-      "purl": "pkg:npm/%40aws-crypto/supports-web-crypto@5.2.0"
-    },
-    {
-      "type": "library",
-      "name": "@aws-crypto/util",
-      "version": "5.2.0",
-      "purl": "pkg:npm/%40aws-crypto/util@5.2.0"
+      "version": "0.129.0",
+      "purl": "pkg:npm/%40anthropic-ai/sdk@0.129.0"
     },
     {
       "type": "library",
       "name": "@aws-sdk/client-bedrock-runtime",
-      "version": "3.1048.0",
-      "purl": "pkg:npm/%40aws-sdk/client-bedrock-runtime@3.1048.0"
+      "version": "3.1127.0",
+      "purl": "pkg:npm/%40aws-sdk/client-bedrock-runtime@3.1127.0"
     },
     {
       "type": "library",
       "name": "@aws-sdk/core",
-      "version": "3.977.8",
-      "purl": "pkg:npm/%40aws-sdk/core@3.977.8"
+      "version": "3.981.2",
+      "purl": "pkg:npm/%40aws-sdk/core@3.981.2"
     },
     {
       "type": "library",
       "name": "@aws-sdk/credential-provider-env",
-      "version": "3.972.69",
-      "purl": "pkg:npm/%40aws-sdk/credential-provider-env@3.972.69"
+      "version": "3.972.86",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-env@3.972.86"
     },
     {
       "type": "library",
       "name": "@aws-sdk/credential-provider-http",
-      "version": "3.972.71",
-      "purl": "pkg:npm/%40aws-sdk/credential-provider-http@3.972.71"
+      "version": "3.972.89",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-http@3.972.89"
     },
     {
       "type": "library",
       "name": "@aws-sdk/credential-provider-ini",
-      "version": "3.973.14",
-      "purl": "pkg:npm/%40aws-sdk/credential-provider-ini@3.973.14"
+      "version": "3.973.33",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-ini@3.973.33"
     },
     {
       "type": "library",
       "name": "@aws-sdk/credential-provider-login",
-      "version": "3.972.76",
-      "purl": "pkg:npm/%40aws-sdk/credential-provider-login@3.972.76"
+      "version": "3.972.94",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-login@3.972.94"
     },
     {
       "type": "library",
       "name": "@aws-sdk/credential-provider-node",
-      "version": "3.972.80",
-      "purl": "pkg:npm/%40aws-sdk/credential-provider-node@3.972.80"
+      "version": "3.972.82",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-node@3.972.82"
     },
     {
       "type": "library",
       "name": "@aws-sdk/credential-provider-process",
-      "version": "3.972.69",
-      "purl": "pkg:npm/%40aws-sdk/credential-provider-process@3.972.69"
+      "version": "3.972.86",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-process@3.972.86"
     },
     {
       "type": "library",
       "name": "@aws-sdk/credential-provider-sso",
-      "version": "3.973.13",
-      "purl": "pkg:npm/%40aws-sdk/credential-provider-sso@3.973.13"
+      "version": "3.973.30",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-sso@3.973.30"
     },
     {
       "type": "library",
       "name": "@aws-sdk/credential-provider-web-identity",
-      "version": "3.972.75",
-      "purl": "pkg:npm/%40aws-sdk/credential-provider-web-identity@3.972.75"
+      "version": "3.972.92",
+      "purl": "pkg:npm/%40aws-sdk/credential-provider-web-identity@3.972.92"
     },
     {
       "type": "library",
       "name": "@aws-sdk/eventstream-handler-node",
-      "version": "3.972.33",
-      "purl": "pkg:npm/%40aws-sdk/eventstream-handler-node@3.972.33"
+      "version": "3.972.43",
+      "purl": "pkg:npm/%40aws-sdk/eventstream-handler-node@3.972.43"
     },
     {
       "type": "library",
       "name": "@aws-sdk/middleware-eventstream",
-      "version": "3.972.28",
-      "purl": "pkg:npm/%40aws-sdk/middleware-eventstream@3.972.28"
+      "version": "3.972.39",
+      "purl": "pkg:npm/%40aws-sdk/middleware-eventstream@3.972.39"
     },
     {
       "type": "library",
       "name": "@aws-sdk/middleware-websocket",
-      "version": "3.972.51",
-      "purl": "pkg:npm/%40aws-sdk/middleware-websocket@3.972.51"
+      "version": "3.972.68",
+      "purl": "pkg:npm/%40aws-sdk/middleware-websocket@3.972.68"
     },
     {
       "type": "library",
       "name": "@aws-sdk/nested-clients",
-      "version": "3.997.43",
-      "purl": "pkg:npm/%40aws-sdk/nested-clients@3.997.43"
+      "version": "3.998.5",
+      "purl": "pkg:npm/%40aws-sdk/nested-clients@3.998.5"
     },
     {
       "type": "library",
       "name": "@aws-sdk/signature-v4-multi-region",
-      "version": "3.996.45",
-      "purl": "pkg:npm/%40aws-sdk/signature-v4-multi-region@3.996.45"
+      "version": "3.996.52",
+      "purl": "pkg:npm/%40aws-sdk/signature-v4-multi-region@3.996.52"
     },
     {
       "type": "library",
       "name": "@aws-sdk/token-providers",
-      "version": "3.1048.0",
-      "purl": "pkg:npm/%40aws-sdk/token-providers@3.1048.0"
+      "version": "3.1127.0",
+      "purl": "pkg:npm/%40aws-sdk/token-providers@3.1127.0"
     },
     {
       "type": "library",
       "name": "@aws-sdk/token-providers",
-      "version": "3.1111.0",
-      "purl": "pkg:npm/%40aws-sdk/token-providers@3.1111.0"
+      "version": "3.1177.0",
+      "purl": "pkg:npm/%40aws-sdk/token-providers@3.1177.0"
     },
     {
       "type": "library",
       "name": "@aws-sdk/types",
-      "version": "3.974.4",
-      "purl": "pkg:npm/%40aws-sdk/types@3.974.4"
-    },
-    {
-      "type": "library",
-      "name": "@aws-sdk/util-locate-window",
-      "version": "3.965.10",
-      "purl": "pkg:npm/%40aws-sdk/util-locate-window@3.965.10"
+      "version": "3.975.1",
+      "purl": "pkg:npm/%40aws-sdk/types@3.975.1"
     },
     {
       "type": "library",
       "name": "@aws-sdk/xml-builder",
-      "version": "3.972.39",
-      "purl": "pkg:npm/%40aws-sdk/xml-builder@3.972.39"
+      "version": "3.972.43",
+      "purl": "pkg:npm/%40aws-sdk/xml-builder@3.972.43"
     },
     {
       "type": "library",
@@ -236,1430 +206,2072 @@
     {
       "type": "library",
       "name": "@babel/runtime",
-      "version": "7.29.7",
-      "purl": "pkg:npm/%40babel/runtime@7.29.7"
+      "version": "7.29.16",
+      "purl": "pkg:npm/%40babel/runtime@7.29.16"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/cordis-plugin-group",
-      "version": "1.0.2",
-      "purl": "pkg:npm/%40deepseek-ai/cordis-plugin-group@1.0.2"
-    },
-    {
-      "type": "library",
-      "name": "@deepseek-ai/cordis-plugin-hmr",
-      "version": "1.0.17",
-      "purl": "pkg:npm/%40deepseek-ai/cordis-plugin-hmr@1.0.17"
+      "version": "1.1.0",
+      "purl": "pkg:npm/%40deepseek-ai/cordis-plugin-group@1.1.0"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/cordis-plugin-include",
-      "version": "1.0.7",
-      "purl": "pkg:npm/%40deepseek-ai/cordis-plugin-include@1.0.7"
+      "version": "1.1.0",
+      "purl": "pkg:npm/%40deepseek-ai/cordis-plugin-include@1.1.0"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/cordis-plugin-loader",
-      "version": "1.0.3",
-      "purl": "pkg:npm/%40deepseek-ai/cordis-plugin-loader@1.0.3"
+      "version": "1.1.0",
+      "purl": "pkg:npm/%40deepseek-ai/cordis-plugin-loader@1.1.0"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/cordis-plugin-timer",
-      "version": "1.1.4",
-      "purl": "pkg:npm/%40deepseek-ai/cordis-plugin-timer@1.1.4"
+      "version": "1.2.0",
+      "purl": "pkg:npm/%40deepseek-ai/cordis-plugin-timer@1.2.0"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/cordis",
-      "version": "4.0.2",
-      "purl": "pkg:npm/%40deepseek-ai/cordis@4.0.2"
+      "version": "4.1.0",
+      "purl": "pkg:npm/%40deepseek-ai/cordis@4.1.0"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/cosmokit",
-      "version": "1.8.3",
-      "purl": "pkg:npm/%40deepseek-ai/cosmokit@1.8.3"
+      "version": "1.9.0",
+      "purl": "pkg:npm/%40deepseek-ai/cosmokit@1.9.0"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-acp-app",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-acp-app@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-acp-app@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-acp",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-acp@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-acp@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-action-cards",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-action-cards@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-agent-default-model",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-agent-default-model@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-agent-default-model@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-agent-instructions",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-agent-instructions@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-agent-instructions@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-agent-loop",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-agent-loop@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-agent-loop@0.2.2-rc.5"
     },
     {
       "type": "library",
-      "name": "@deepseek-ai/dsh-agent-presets",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-agent-presets@0.1.3-alpha.2"
+      "name": "@deepseek-ai/dsh-agent-preset-registry",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-agent-preset-registry@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-agent-preset",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-agent-preset@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-agent-team",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-agent-team@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-agent-tool-presentation",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-agent-tool-presentation@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-agent-tool-presentation@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-agent",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-agent@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-agent@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-anonymous-user-id",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-anonymous-user-id@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-anonymous-user-id@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-api-gateway",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-api-gateway@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-api-gateway@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-api-job-controller",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-api-job-controller@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-api-remote-access",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-api-remote-access@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-api-remotes",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-api-remotes@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-api-remotes@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-api-session-controller",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-api-session-controller@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-api-session-controller@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-api-settings-controller",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-api-settings-controller@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-api-settings-controller@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-api-terminal-controller",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-api-terminal-controller@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-api-workspace-controller",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-api-workspace-controller@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-api-workspace-controller@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-api-workspace-files",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-api-workspace-files@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-app-boot",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-app-boot@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-app-boot@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-atomic-write",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-atomic-write@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-atomic-write@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-attachment-local",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-attachment-local@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-attachment-local@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-attachment",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-attachment@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-attachment@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-authorization",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-authorization@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-authorization@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-base",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-base@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-base@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-bash-local",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-bash-local@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-bash-local@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-bash-sandbox",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-bash-sandbox@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-bash-sandbox@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-brand",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-brand@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-brand@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-chunked-list",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-chunked-list@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-connection",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-connection@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-connection@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-file-upload",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-file-upload@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-file-upload@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-hmr",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-hmr@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-hmr@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-locale",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-locale@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-locale@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-modules",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-modules@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-modules@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-product-analytics",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-product-analytics@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-resources",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-resources@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-shortcuts",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-shortcuts@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-account-notifications",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-account-notifications@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-action-cards",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-action-cards@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-agent-preset",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-agent-preset@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-agent-preset@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-agent-team",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-agent-team@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-approval",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-approval@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-approval@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-attachment",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-attachment@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-attachment@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-brand-official",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-brand-official@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-brand-official@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-chat",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-chat@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-chat@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-commands",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-commands@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-commands@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-context-menu",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-context-menu@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-conversation",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-conversation@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-conversation@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-cordis",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-cordis@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-cordis@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-creation-recommendations",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-creation-recommendations@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-deliverables",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-deliverables@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-deliverables@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-directory-picker-browse",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-directory-picker-browse@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-directory-picker-browse@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-directory-picker-native",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-directory-picker-native@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-directory-picker-native@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-entry-customization",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-entry-customization@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-file-actions",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-file-actions@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-file-drag",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-file-drag@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-goal",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-goal@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-goal@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-input-trigger",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-input-trigger@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-input-trigger@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-jobs",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-jobs@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-jobs@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-layout",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-layout@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-layout@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-message-feedback",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-message-feedback@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-message-feedback@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-model-selection",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-model-selection@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-model-selection@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-open-in-app",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-open-in-app@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-open-in-app@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-permission-presets",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-permission-presets@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-permission-presets@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-plan",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-plan@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-plan@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-plugin-manager",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-plugin-manager@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-plugin-market",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-plugin-market@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-plugin-recommendations",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-plugin-recommendations@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-reference",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-reference@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-reference@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-renderer",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-renderer@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-renderer@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-schedule",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-schedule@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-schedule@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-secret-mask",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-secret-mask@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-session",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-session@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-session@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-settings-account",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings-account@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-settings-agent-loop",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings-agent-loop@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-settings-general",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings-general@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings-general@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-settings-models",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings-models@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings-models@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-settings-plugin-inventory",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings-plugin-inventory@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings-plugin-inventory@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-settings-plugins",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings-plugins@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings-plugins@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-settings-session-log",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings-session-log@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-settings-shell",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings-shell@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-settings-subagent",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings-subagent@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-settings-web-search",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings-web-search@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-settings",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-settings@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-shortcuts",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-shortcuts@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-browser",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-sidebar-browser@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-documentpreview",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-sidebar-documentpreview@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-files",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-sidebar-files@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-right",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-sidebar-right@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-terminal",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-sidebar-terminal@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-sidebar",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-sidebar@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-sidebar@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-skill",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-skill@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-skill@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-slots",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-slots@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-slots@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-subagent",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-subagent@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-subagent@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-theme",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-theme@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-theme@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-tool",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-tool@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-tool@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-trajectory",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-trajectory@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-trajectory@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-user-questions",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-user-questions@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-user-questions@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-workflow-run",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-workflow-run@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-workflow-run@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-client-ui-workspace",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-workspace@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-client-ui-workspace@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-cmdline",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-cmdline@0.1.3-alpha.2"
-    },
-    {
-      "type": "library",
-      "name": "@deepseek-ai/dsh-code-runtime-worker-thread",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-code-runtime-worker-thread@0.1.3-alpha.2"
-    },
-    {
-      "type": "library",
-      "name": "@deepseek-ai/dsh-code-runtime",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-code-runtime@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-cmdline@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-command-compact",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-command-compact@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-command-compact@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-command-feedback",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-command-feedback@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-command-feedback@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-command-goal",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-command-goal@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-command-goal@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-commands",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-commands@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-commands@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-compaction-basic",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-compaction-basic@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-compaction-basic@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-compaction-image-offload",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-compaction-image-offload@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-compaction-tool-result-pruner",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-compaction-tool-result-pruner@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-compaction-tool-result-pruner@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-compaction",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-compaction@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-compaction@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-computer-use",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-computer-use@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-config-editor",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-config-editor@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-cordis-client-runner",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-cordis-client-runner@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-cordis-client-runner@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-cordis-host-runner",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-cordis-host-runner@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-cordis-host-runner@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-creation-recommendations",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-creation-recommendations@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-credentials-local",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-credentials-local@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-credentials-local@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-credentials",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-credentials@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-credentials@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-cua-bundle",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-cua-bundle@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-cua",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-cua@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-deepseek-account",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-deepseek-account@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-deepseek-chat-import",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-deepseek-chat-import@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-deepseek-llm-api-extensions",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-deepseek-llm-api-extensions@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-deepseek-llm-api-extensions@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-deliverable-file-references",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-deliverable-file-references@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-deque",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-deque@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-deque@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-error",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-error@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-api-speech-to-text",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-api-speech-to-text@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-auto-review",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-auto-review@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-badge-skill-bundle",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-badge-skill-bundle@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-client-ui-cot-translation",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-client-ui-cot-translation@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-client-ui-forge",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-client-ui-forge@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-client-ui-stats",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-client-ui-stats@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-client-ui-voice-input",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-client-ui-voice-input@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-cot-translation-bundle",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-cot-translation-bundle@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-forge-bundle",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-forge-bundle@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-forge-github",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-forge-github@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-forge-session",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-forge-session@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-forge",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-forge@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-inspector-profile",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-inspector-profile@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-inspector",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-inspector@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-liveshare-protocol",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-liveshare-protocol@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-liveshare",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-liveshare@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-plugin-market-bundle",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-plugin-market-bundle@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-ralph-bundle",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-ralph-bundle@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-session-inspector",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-session-inspector@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-session-search",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-session-search@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-session-titles-bundle",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-session-titles-bundle@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-speech-to-text-sensevoice",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-speech-to-text-sensevoice@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-speech-to-text",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-speech-to-text@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-terminal-bundle",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-terminal-bundle@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-tool-worktree",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-tool-worktree@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-translator",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-translator@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-voice-input-bundle",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-voice-input-bundle@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-experimental-worktree",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-experimental-worktree@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-file-reference-local",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-file-reference-local@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-file-reference-local@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-file-reference",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-file-reference@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-file-reference@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-fs-local",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-fs-local@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-fs-local@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-fs-observation-policy",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-fs-observation-policy@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-fs-observation-policy@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-fs-patch",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-fs-patch@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-fs-sandbox",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-fs-sandbox@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-fs-sandbox@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-fs",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-fs@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-fs@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-goal-round-driver",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-goal-round-driver@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-goal-round-driver@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-goal",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-goal@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-goal@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-harness-dev-context",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-harness-dev-context@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-headless",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-headless@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-headless@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-hmr",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-hmr@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-home-paths",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-home-paths@0.1.3-alpha.2"
-    },
-    {
-      "type": "library",
-      "name": "@deepseek-ai/dsh-hook-protocol",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-hook-protocol@0.1.3-alpha.2"
-    },
-    {
-      "type": "library",
-      "name": "@deepseek-ai/dsh-hooks-claude-code",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-hooks-claude-code@0.1.3-alpha.2"
-    },
-    {
-      "type": "library",
-      "name": "@deepseek-ai/dsh-hooks-codex",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-hooks-codex@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-home-paths@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-host-directory-picker-auto",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-host-directory-picker-auto@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-host-directory-picker-auto@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-host-directory-picker-browse",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-host-directory-picker-browse@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-host-directory-picker-browse@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-host-directory-picker-native",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-host-directory-picker-native@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-host-directory-picker-native@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-host-directory-picker",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-host-directory-picker@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-host-directory-picker@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-host-frontend-static",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-host-frontend-static@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-host-frontend-static@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-host-open-in-app",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-host-open-in-app@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-host-open-in-app@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-host-plugin-inventory",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-host-plugin-inventory@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-host-plugin-inventory@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-host-product-telemetry-otel",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-host-product-telemetry-otel@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-host-webserver",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-host-webserver@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-host-webserver@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-http-proxy",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-http-proxy@0.1.3-alpha.2"
-    },
-    {
-      "type": "library",
-      "name": "@deepseek-ai/dsh-invariants",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-invariants@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-http-proxy@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-jobs-local",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-jobs-local@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-jobs-local@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-jobs",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-jobs@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-jobs@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-launch-environment",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-launch-environment@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-launch-environment@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-lazy-require",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-lazy-require@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-llm-deepseek-account",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-llm-deepseek-account@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-llm-deepseek-api-key",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-llm-deepseek-api-key@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-llm-deepseek",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-llm-deepseek@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-llm-deepseek@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-llm-pi-ai",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-llm-pi-ai@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-llm-pi-ai@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-llm-retry",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-llm-retry@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-llm-retry@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-llm",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-llm@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-llm@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-mcp-client",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-mcp-client@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-mcp-client@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-mcp-manager",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-mcp-manager@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-mcp-resources",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-mcp-resources@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-message-feedback",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-message-feedback@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-message-feedback@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-message-quotes",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-message-quotes@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-native-command",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-native-command@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-native-command@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-office-kit",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-office-kit@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-official-bundles",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-official-bundles@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-otel",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-otel@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-output-retention",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-output-retention@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-output-retention@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-package-manifest",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-package-manifest@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-package-manifest@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-permission-presets",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-permission-presets@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-permission-presets@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-persona",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-persona@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-persona@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-personalized-recommendations",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-personalized-recommendations@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-plan-mode",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-plan-mode@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-plan-mode@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-plugin-detail",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-plugin-detail@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-plugin-manager",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-plugin-manager@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-plugin-market-index",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-plugin-market-index@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-plugin-market",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-plugin-market@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-plugin-package-inventory-deepseek",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-plugin-package-inventory-deepseek@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-plugin-package-inventory-deepseek@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-plugin-recommendations",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-plugin-recommendations@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-ptc-runtime-node",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-ptc-runtime-node@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-ptc-runtime",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-ptc-runtime@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-pwsh-local",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-pwsh-local@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-pwsh-local@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-pwsh-sandbox",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-pwsh-sandbox@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-pwsh-sandbox@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-repeat-tool-reminder",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-repeat-tool-reminder@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-repeat-tool-reminder@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-sandbox-local",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-sandbox-local@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-sandbox-local@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-sandbox-policy",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-sandbox-policy@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-sandbox-policy@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-sandbox-windows-acl",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-sandbox-windows-acl@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-sandbox-windows-acl@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-sandbox",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-sandbox@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-sandbox@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-schedule",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-schedule@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-schedule@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-scope",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-scope@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-scope@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-sdk-app",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-sdk-app@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-sdk-app@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-sdk-jsonrpc-server",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-sdk-jsonrpc-server@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-sdk-jsonrpc-server@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-sdk-minimal",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-sdk-minimal@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-sdk-minimal@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-sdk-protocol",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-sdk-protocol@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-sdk-protocol@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-checkpoint-policy",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-checkpoint-policy@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-checkpoint-policy@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-format-catalog",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-format-catalog@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-format-catalog@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-format-v0-to-v1",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-format-v0-to-v1@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-format-v0-to-v1@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-format-v1-to-v2",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-format-v1-to-v2@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-format-v1-to-v2@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-session-format-v2-to-v3",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-format-v2-to-v3@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-session-format-v3-to-v4",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-format-v3-to-v4@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-format",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-format@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-format@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-log-deepseek",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-log-deepseek@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-log-deepseek@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-log-export",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-log-export@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-log-export@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-persistence-jsonl",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-persistence-jsonl@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-persistence-jsonl@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-persistence",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-persistence@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-persistence@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-projection-cache",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-projection-cache@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-projection-cache@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-projection",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-projection@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-projection@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-query-sqlite",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-query-sqlite@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-query-sqlite@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-query",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-query@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-query@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-reference",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-reference@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-reference@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-stats",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-stats@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-stats@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-telemetry-otel",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-telemetry-otel@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-telemetry-otel@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-telemetry",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-telemetry@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-telemetry@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-session-title-all-prompts-llm",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-title-all-prompts-llm@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-title-first-prompt-llm",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-title-first-prompt-llm@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-title-first-prompt-llm@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-title-llm",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-title-llm@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-title-llm@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-title",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-title@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-title@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session-turn-outline",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session-turn-outline@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session-turn-outline@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-session",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-session@0.1.3-alpha.2"
-    },
-    {
-      "type": "library",
-      "name": "@deepseek-ai/dsh-settings-file",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-settings-file@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-session@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-settings",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-settings@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-settings@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-shell-env",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-shell-env@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-shell-env@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-shell",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-shell@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-shell@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-skill-badge",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-skill-badge@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-skill-badge@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-skill-filesystem",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-skill-filesystem@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-skill-filesystem@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-skill-office",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-skill-office@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-skill",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-skill@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-skill@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-spill-local",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-spill-local@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-spill-local@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-spill-policy",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-spill-policy@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-spill-policy@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-spill",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-spill@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-spill@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-storage-domain",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-storage-domain@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-storage-domain@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-storage-json",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-storage-json@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-storage-json@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-storage",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-storage@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-storage@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-subagent-fork-in-process",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-subagent-fork-in-process@0.1.3-alpha.2"
-    },
-    {
-      "type": "library",
-      "name": "@deepseek-ai/dsh-subagent-in-process-driver",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-subagent-in-process-driver@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-subagent-fork-in-process@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-subagent-spawn-in-process",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-subagent-spawn-in-process@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-subagent-spawn-in-process@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-subagent",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-subagent@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-subagent@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-subprocess-local",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-subprocess-local@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-subprocess-local@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-subprocess",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-subprocess@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-subprocess@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-system-prompt",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-system-prompt@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-system-prompt@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-terminal-bash",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-terminal-bash@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-terminal-bash@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-terminal-panel",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-terminal-panel@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-terminal",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-terminal@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-terminal@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-time-context",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-time-context@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-time-context@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-timeout",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-timeout@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-timeout@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tmux-context",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tmux-context@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tmux-context@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-token-meter",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-token-meter@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-token-meter@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-tool-agent-team",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-agent-team@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-ask-user",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-ask-user@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-ask-user@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-bash-persistent",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-bash-persistent@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-bash-persistent@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-bash",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-bash@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-bash@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-call-timeout-policy",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-call-timeout-policy@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-call-timeout-policy@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-cordis",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-cordis@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-cordis@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-tool-executor-native",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-executor-native@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-tool-executor-ptc",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-executor-ptc@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-fs-search",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-fs-search@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-fs-search@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-fs",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-fs@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-fs@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-goal",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-goal@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-goal@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-jobs",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-jobs@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-jobs@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-tool-office",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-office@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-tool-present",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-present@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-pwsh-persistent",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-pwsh-persistent@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-pwsh-persistent@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-pwsh",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-pwsh@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-pwsh@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-ralph",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-ralph@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-ralph@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-tool-schedule",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-schedule@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-tool-session-query",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-session-query@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-skill",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-skill@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-skill@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-str-replace-editor",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-str-replace-editor@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-str-replace-editor@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-subagent-control",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-subagent-control@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-subagent-control@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-subagent",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-subagent@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-subagent@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-tool-terminal",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-terminal@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-todo",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-todo@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-todo@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-web",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-web@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-web@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tool-workflow",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-workflow@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-workflow@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-tool-working-directory",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-working-directory@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-tool-workspace-dependencies",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tool-workspace-dependencies@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-tools",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-tools@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-tools@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-typert-loader",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-typert-loader@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-typert-loader@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-typert-protocol",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-typert-protocol@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-typert-protocol@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-typert-registry",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-typert-registry@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-typert-registry@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-user-approval",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-user-approval@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-user-approval@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-user-questions",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-user-questions@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-user-questions@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-util-code-language",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-util-code-language@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-util-crypto",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-util-crypto@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-util-crypto@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-util-ripgrep",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-util-ripgrep@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-util-time",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-util-time@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-util-time@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-util-values",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-util-values@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-util-values@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-util-workspace-path",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-util-workspace-path@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-util-workspace-path@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-web-app",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-web-app@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-web-app@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-web-deepseek-api",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-web-deepseek-api@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-web-fetch-http",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-web-fetch-http@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-web-fetch-http@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-web-frontend",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-web-frontend@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-web-frontend@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-web-search-deepseek",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-web-search-deepseek@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-web-search-deepseek@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-web",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-web@0.1.3-alpha.2"
-    },
-    {
-      "type": "library",
-      "name": "@deepseek-ai/dsh-webhook-github",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-webhook-github@0.1.3-alpha.2"
-    },
-    {
-      "type": "library",
-      "name": "@deepseek-ai/dsh-webhook",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-webhook@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-web@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-win32-process",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-win32-process@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-win32-process@0.2.2-rc.5"
     },
     {
       "type": "library",
-      "name": "@deepseek-ai/dsh-workflow-worker-thread",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-workflow-worker-thread@0.1.3-alpha.2"
+      "name": "@deepseek-ai/dsh-workflow-ptc",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-workflow-ptc@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-workflow",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-workflow@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-workflow@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-working-directory",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-working-directory@0.2.2-rc.5"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/dsh-workspace-changes",
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-workspace-changes@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh-workspace",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh-workspace@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh-workspace@0.2.2-rc.5"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/dsh",
-      "version": "0.1.3-alpha.2",
-      "purl": "pkg:npm/%40deepseek-ai/dsh@0.1.3-alpha.2"
+      "version": "0.2.2-rc.5",
+      "purl": "pkg:npm/%40deepseek-ai/dsh@0.2.2-rc.5"
     },
     {
       "type": "library",
-      "name": "@deepseek-ai/node-addon-landlock-run",
-      "version": "0.1.1",
-      "purl": "pkg:npm/%40deepseek-ai/node-addon-landlock-run@0.1.1"
+      "name": "@deepseek-ai/libreoffice-kit-wasm",
+      "version": "0.2.3",
+      "purl": "pkg:npm/%40deepseek-ai/libreoffice-kit-wasm@0.2.3"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/libreoffice-kit-win32-x64",
+      "version": "0.2.3",
+      "purl": "pkg:npm/%40deepseek-ai/libreoffice-kit-win32-x64@0.2.3"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/libreoffice-kit",
+      "version": "0.2.3",
+      "purl": "pkg:npm/%40deepseek-ai/libreoffice-kit@0.2.3"
+    },
+    {
+      "type": "library",
+      "name": "@deepseek-ai/node-addon-system",
+      "version": "0.1.2",
+      "purl": "pkg:npm/%40deepseek-ai/node-addon-system@0.1.2"
     },
     {
       "type": "library",
       "name": "@deepseek-ai/schemastery",
-      "version": "3.18.2",
-      "purl": "pkg:npm/%40deepseek-ai/schemastery@3.18.2"
+      "version": "3.19.0",
+      "purl": "pkg:npm/%40deepseek-ai/schemastery@3.19.0"
     },
     {
       "type": "library",
       "name": "@earendil-works/pi-ai",
-      "version": "0.85.1",
-      "purl": "pkg:npm/%40earendil-works/pi-ai@0.85.1"
+      "version": "1.7.0",
+      "purl": "pkg:npm/%40earendil-works/pi-ai@1.7.0"
+    },
+    {
+      "type": "library",
+      "name": "@earendil-works/pi-schema",
+      "version": "1.7.0",
+      "purl": "pkg:npm/%40earendil-works/pi-schema@1.7.0"
     },
     {
       "type": "library",
       "name": "@earendil-works/pi-telemetry",
-      "version": "0.85.1",
-      "purl": "pkg:npm/%40earendil-works/pi-telemetry@0.85.1"
+      "version": "1.7.0",
+      "purl": "pkg:npm/%40earendil-works/pi-telemetry@1.7.0"
+    },
+    {
+      "type": "library",
+      "name": "@eslint-community/regexpp",
+      "version": "4.12.4",
+      "purl": "pkg:npm/%40eslint-community/regexpp@4.12.4"
     },
     {
       "type": "library",
       "name": "@google/genai",
-      "version": "1.52.0",
-      "purl": "pkg:npm/%40google/genai@1.52.0"
-    },
-    {
-      "type": "library",
-      "name": "@hono/node-server",
-      "version": "2.1.1",
-      "purl": "pkg:npm/%40hono/node-server@2.1.1"
+      "version": "3.6.1",
+      "purl": "pkg:npm/%40google/genai@3.6.1"
     },
     {
       "type": "library",
@@ -1670,86 +2282,32 @@
     {
       "type": "library",
       "name": "@img/sharp-win32-x64",
-      "version": "0.35.3",
-      "purl": "pkg:npm/%40img/sharp-win32-x64@0.35.3"
+      "version": "0.35.5",
+      "purl": "pkg:npm/%40img/sharp-win32-x64@0.35.5"
     },
     {
       "type": "library",
       "name": "@joplin/turndown-plugin-gfm",
-      "version": "1.0.67",
-      "purl": "pkg:npm/%40joplin/turndown-plugin-gfm@1.0.67"
+      "version": "1.0.71",
+      "purl": "pkg:npm/%40joplin/turndown-plugin-gfm@1.0.71"
+    },
+    {
+      "type": "library",
+      "name": "@js-temporal/polyfill",
+      "version": "0.5.1",
+      "purl": "pkg:npm/%40js-temporal/polyfill@0.5.1"
+    },
+    {
+      "type": "library",
+      "name": "@keyv/serialize",
+      "version": "1.1.1",
+      "purl": "pkg:npm/%40keyv/serialize@1.1.1"
     },
     {
       "type": "library",
       "name": "@koromix/koffi-win32-x64",
-      "version": "3.1.5",
-      "purl": "pkg:npm/%40koromix/koffi-win32-x64@3.1.5"
-    },
-    {
-      "type": "library",
-      "name": "@lexical/clipboard",
-      "version": "0.49.0",
-      "purl": "pkg:npm/%40lexical/clipboard@0.49.0"
-    },
-    {
-      "type": "library",
-      "name": "@lexical/dragon",
-      "version": "0.49.0",
-      "purl": "pkg:npm/%40lexical/dragon@0.49.0"
-    },
-    {
-      "type": "library",
-      "name": "@lexical/extension",
-      "version": "0.49.0",
-      "purl": "pkg:npm/%40lexical/extension@0.49.0"
-    },
-    {
-      "type": "library",
-      "name": "@lexical/history",
-      "version": "0.49.0",
-      "purl": "pkg:npm/%40lexical/history@0.49.0"
-    },
-    {
-      "type": "library",
-      "name": "@lexical/html",
-      "version": "0.49.0",
-      "purl": "pkg:npm/%40lexical/html@0.49.0"
-    },
-    {
-      "type": "library",
-      "name": "@lexical/internal",
-      "version": "0.49.0",
-      "purl": "pkg:npm/%40lexical/internal@0.49.0"
-    },
-    {
-      "type": "library",
-      "name": "@lexical/list",
-      "version": "0.49.0",
-      "purl": "pkg:npm/%40lexical/list@0.49.0"
-    },
-    {
-      "type": "library",
-      "name": "@lexical/plain-text",
-      "version": "0.49.0",
-      "purl": "pkg:npm/%40lexical/plain-text@0.49.0"
-    },
-    {
-      "type": "library",
-      "name": "@lexical/selection",
-      "version": "0.49.0",
-      "purl": "pkg:npm/%40lexical/selection@0.49.0"
-    },
-    {
-      "type": "library",
-      "name": "@lexical/text",
-      "version": "0.49.0",
-      "purl": "pkg:npm/%40lexical/text@0.49.0"
-    },
-    {
-      "type": "library",
-      "name": "@lexical/utils",
-      "version": "0.49.0",
-      "purl": "pkg:npm/%40lexical/utils@0.49.0"
+      "version": "3.1.1",
+      "purl": "pkg:npm/%40koromix/koffi-win32-x64@3.1.1"
     },
     {
       "type": "library",
@@ -1759,51 +2317,21 @@
     },
     {
       "type": "library",
-      "name": "@modelcontextprotocol/sdk",
-      "version": "1.30.0",
-      "purl": "pkg:npm/%40modelcontextprotocol/sdk@1.30.0"
+      "name": "@modelcontextprotocol/client",
+      "version": "2.2.0",
+      "purl": "pkg:npm/%40modelcontextprotocol/client@2.2.0"
     },
     {
       "type": "library",
-      "name": "@octokit/openapi-types",
-      "version": "29.0.1",
-      "purl": "pkg:npm/%40octokit/openapi-types@29.0.1"
-    },
-    {
-      "type": "library",
-      "name": "@octokit/openapi-webhooks-types",
-      "version": "12.1.0",
-      "purl": "pkg:npm/%40octokit/openapi-webhooks-types@12.1.0"
-    },
-    {
-      "type": "library",
-      "name": "@octokit/request-error",
-      "version": "7.1.2",
-      "purl": "pkg:npm/%40octokit/request-error@7.1.2"
-    },
-    {
-      "type": "library",
-      "name": "@octokit/types",
-      "version": "18.0.0",
-      "purl": "pkg:npm/%40octokit/types@18.0.0"
-    },
-    {
-      "type": "library",
-      "name": "@octokit/webhooks-methods",
-      "version": "6.0.0",
-      "purl": "pkg:npm/%40octokit/webhooks-methods@6.0.0"
-    },
-    {
-      "type": "library",
-      "name": "@octokit/webhooks",
-      "version": "14.2.0",
-      "purl": "pkg:npm/%40octokit/webhooks@14.2.0"
+      "name": "@modelcontextprotocol/core",
+      "version": "2.2.0",
+      "purl": "pkg:npm/%40modelcontextprotocol/core@2.2.0"
     },
     {
       "type": "library",
       "name": "@opentelemetry/api-logs",
-      "version": "0.220.0",
-      "purl": "pkg:npm/%40opentelemetry/api-logs@0.220.0"
+      "version": "0.222.0",
+      "purl": "pkg:npm/%40opentelemetry/api-logs@0.222.0"
     },
     {
       "type": "library",
@@ -1814,74 +2342,50 @@
     {
       "type": "library",
       "name": "@opentelemetry/core",
-      "version": "2.10.0",
-      "purl": "pkg:npm/%40opentelemetry/core@2.10.0"
-    },
-    {
-      "type": "library",
-      "name": "@opentelemetry/core",
-      "version": "2.9.0",
-      "purl": "pkg:npm/%40opentelemetry/core@2.9.0"
-    },
-    {
-      "type": "library",
-      "name": "@opentelemetry/exporter-logs-otlp-http",
-      "version": "0.220.0",
-      "purl": "pkg:npm/%40opentelemetry/exporter-logs-otlp-http@0.220.0"
+      "version": "2.11.0",
+      "purl": "pkg:npm/%40opentelemetry/core@2.11.0"
     },
     {
       "type": "library",
       "name": "@opentelemetry/otlp-exporter-base",
-      "version": "0.220.0",
-      "purl": "pkg:npm/%40opentelemetry/otlp-exporter-base@0.220.0"
+      "version": "0.222.0",
+      "purl": "pkg:npm/%40opentelemetry/otlp-exporter-base@0.222.0"
     },
     {
       "type": "library",
       "name": "@opentelemetry/otlp-transformer",
-      "version": "0.220.0",
-      "purl": "pkg:npm/%40opentelemetry/otlp-transformer@0.220.0"
+      "version": "0.222.0",
+      "purl": "pkg:npm/%40opentelemetry/otlp-transformer@0.222.0"
     },
     {
       "type": "library",
       "name": "@opentelemetry/resources",
-      "version": "2.10.0",
-      "purl": "pkg:npm/%40opentelemetry/resources@2.10.0"
-    },
-    {
-      "type": "library",
-      "name": "@opentelemetry/resources",
-      "version": "2.9.0",
-      "purl": "pkg:npm/%40opentelemetry/resources@2.9.0"
+      "version": "2.11.0",
+      "purl": "pkg:npm/%40opentelemetry/resources@2.11.0"
     },
     {
       "type": "library",
       "name": "@opentelemetry/sdk-logs",
-      "version": "0.220.0",
-      "purl": "pkg:npm/%40opentelemetry/sdk-logs@0.220.0"
+      "version": "0.222.0",
+      "purl": "pkg:npm/%40opentelemetry/sdk-logs@0.222.0"
     },
     {
       "type": "library",
       "name": "@opentelemetry/sdk-metrics",
-      "version": "2.9.0",
-      "purl": "pkg:npm/%40opentelemetry/sdk-metrics@2.9.0"
+      "version": "2.11.0",
+      "purl": "pkg:npm/%40opentelemetry/sdk-metrics@2.11.0"
     },
     {
       "type": "library",
       "name": "@opentelemetry/sdk-trace",
-      "version": "2.9.0",
-      "purl": "pkg:npm/%40opentelemetry/sdk-trace@2.9.0"
+      "version": "2.11.0",
+      "purl": "pkg:npm/%40opentelemetry/sdk-trace@2.11.0"
     },
     {
       "type": "library",
       "name": "@opentelemetry/semantic-conventions",
-      "version": "1.43.0",
-      "purl": "pkg:npm/%40opentelemetry/semantic-conventions@1.43.0"
-    },
-    {
-      "type": "library",
-      "name": "@preact/signals-core",
-      "version": "1.14.4",
-      "purl": "pkg:npm/%40preact/signals-core@1.14.4"
+      "version": "1.45.0",
+      "purl": "pkg:npm/%40opentelemetry/semantic-conventions@1.45.0"
     },
     {
       "type": "library",
@@ -1939,9 +2443,27 @@
     },
     {
       "type": "library",
+      "name": "@sec-ant/readable-stream",
+      "version": "0.4.1",
+      "purl": "pkg:npm/%40sec-ant/readable-stream@0.4.1"
+    },
+    {
+      "type": "library",
+      "name": "@sindresorhus/is",
+      "version": "7.2.0",
+      "purl": "pkg:npm/%40sindresorhus/is@7.2.0"
+    },
+    {
+      "type": "library",
+      "name": "@sindresorhus/merge-streams",
+      "version": "4.0.0",
+      "purl": "pkg:npm/%40sindresorhus/merge-streams@4.0.0"
+    },
+    {
+      "type": "library",
       "name": "@smithy/core",
-      "version": "3.33.2",
-      "purl": "pkg:npm/%40smithy/core@3.33.2"
+      "version": "3.41.1",
+      "purl": "pkg:npm/%40smithy/core@3.41.1"
     },
     {
       "type": "library",
@@ -1952,50 +2474,32 @@
     {
       "type": "library",
       "name": "@smithy/fetch-http-handler",
-      "version": "5.7.2",
-      "purl": "pkg:npm/%40smithy/fetch-http-handler@5.7.2"
-    },
-    {
-      "type": "library",
-      "name": "@smithy/is-array-buffer",
-      "version": "2.2.0",
-      "purl": "pkg:npm/%40smithy/is-array-buffer@2.2.0"
+      "version": "5.8.1",
+      "purl": "pkg:npm/%40smithy/fetch-http-handler@5.8.1"
     },
     {
       "type": "library",
       "name": "@smithy/node-http-handler",
-      "version": "4.11.2",
-      "purl": "pkg:npm/%40smithy/node-http-handler@4.11.2"
+      "version": "4.12.1",
+      "purl": "pkg:npm/%40smithy/node-http-handler@4.12.1"
     },
     {
       "type": "library",
       "name": "@smithy/node-http-handler",
-      "version": "4.7.3",
-      "purl": "pkg:npm/%40smithy/node-http-handler@4.7.3"
+      "version": "4.14.2",
+      "purl": "pkg:npm/%40smithy/node-http-handler@4.14.2"
     },
     {
       "type": "library",
       "name": "@smithy/signature-v4",
-      "version": "5.7.2",
-      "purl": "pkg:npm/%40smithy/signature-v4@5.7.2"
+      "version": "5.7.5",
+      "purl": "pkg:npm/%40smithy/signature-v4@5.7.5"
     },
     {
       "type": "library",
       "name": "@smithy/types",
-      "version": "4.17.2",
-      "purl": "pkg:npm/%40smithy/types@4.17.2"
-    },
-    {
-      "type": "library",
-      "name": "@smithy/util-buffer-from",
-      "version": "2.2.0",
-      "purl": "pkg:npm/%40smithy/util-buffer-from@2.2.0"
-    },
-    {
-      "type": "library",
-      "name": "@smithy/util-utf8",
-      "version": "2.3.0",
-      "purl": "pkg:npm/%40smithy/util-utf8@2.3.0"
+      "version": "4.20.0",
+      "purl": "pkg:npm/%40smithy/types@4.20.0"
     },
     {
       "type": "library",
@@ -2011,33 +2515,27 @@
     },
     {
       "type": "library",
-      "name": "@tanstack/react-virtual",
-      "version": "3.14.10",
-      "purl": "pkg:npm/%40tanstack/react-virtual@3.14.10"
+      "name": "@swc/helpers",
+      "version": "0.5.24",
+      "purl": "pkg:npm/%40swc/helpers@0.5.24"
     },
     {
       "type": "library",
-      "name": "@tanstack/virtual-core",
-      "version": "3.17.8",
-      "purl": "pkg:npm/%40tanstack/virtual-core@3.17.8"
+      "name": "@types/http-cache-semantics",
+      "version": "4.2.0",
+      "purl": "pkg:npm/%40types/http-cache-semantics@4.2.0"
     },
     {
       "type": "library",
       "name": "@types/node",
-      "version": "26.2.0",
-      "purl": "pkg:npm/%40types/node@26.2.0"
+      "version": "26.6.11",
+      "purl": "pkg:npm/%40types/node@26.6.11"
     },
     {
       "type": "library",
       "name": "@types/retry",
       "version": "0.12.0",
       "purl": "pkg:npm/%40types/retry@0.12.0"
-    },
-    {
-      "type": "library",
-      "name": "@types/trusted-types",
-      "version": "2.0.7",
-      "purl": "pkg:npm/%40types/trusted-types@2.0.7"
     },
     {
       "type": "library",
@@ -2053,27 +2551,27 @@
     },
     {
       "type": "library",
+      "name": "@xterm/addon-serialize",
+      "version": "0.14.0",
+      "purl": "pkg:npm/%40xterm/addon-serialize@0.14.0"
+    },
+    {
+      "type": "library",
       "name": "@xterm/headless",
       "version": "6.0.0",
       "purl": "pkg:npm/%40xterm/headless@6.0.0"
     },
     {
       "type": "library",
-      "name": "accepts",
-      "version": "2.0.0",
-      "purl": "pkg:npm/accepts@2.0.0"
-    },
-    {
-      "type": "library",
-      "name": "acorn-jsx",
-      "version": "5.3.2",
-      "purl": "pkg:npm/acorn-jsx@5.3.2"
+      "name": "acorn-walk",
+      "version": "8.3.5",
+      "purl": "pkg:npm/acorn-walk@8.3.5"
     },
     {
       "type": "library",
       "name": "acorn",
-      "version": "6.4.2",
-      "purl": "pkg:npm/acorn@6.4.2"
+      "version": "8.19.0",
+      "purl": "pkg:npm/acorn@8.19.0"
     },
     {
       "type": "library",
@@ -2083,15 +2581,9 @@
     },
     {
       "type": "library",
-      "name": "ajv-formats",
-      "version": "3.0.1",
-      "purl": "pkg:npm/ajv-formats@3.0.1"
-    },
-    {
-      "type": "library",
-      "name": "ajv",
-      "version": "6.15.0",
-      "purl": "pkg:npm/ajv@6.15.0"
+      "name": "agent-base",
+      "version": "9.0.0",
+      "purl": "pkg:npm/agent-base@9.0.0"
     },
     {
       "type": "library",
@@ -2101,51 +2593,9 @@
     },
     {
       "type": "library",
-      "name": "ansi-escapes",
-      "version": "3.2.0",
-      "purl": "pkg:npm/ansi-escapes@3.2.0"
-    },
-    {
-      "type": "library",
-      "name": "ansi-regex",
-      "version": "3.0.1",
-      "purl": "pkg:npm/ansi-regex@3.0.1"
-    },
-    {
-      "type": "library",
-      "name": "ansi-regex",
-      "version": "4.1.1",
-      "purl": "pkg:npm/ansi-regex@4.1.1"
-    },
-    {
-      "type": "library",
-      "name": "ansi-styles",
-      "version": "3.2.1",
-      "purl": "pkg:npm/ansi-styles@3.2.1"
-    },
-    {
-      "type": "library",
-      "name": "argparse",
-      "version": "1.0.10",
-      "purl": "pkg:npm/argparse@1.0.10"
-    },
-    {
-      "type": "library",
       "name": "argparse",
       "version": "2.0.1",
       "purl": "pkg:npm/argparse@2.0.1"
-    },
-    {
-      "type": "library",
-      "name": "astral-regex",
-      "version": "1.0.0",
-      "purl": "pkg:npm/astral-regex@1.0.0"
-    },
-    {
-      "type": "library",
-      "name": "balanced-match",
-      "version": "1.0.2",
-      "purl": "pkg:npm/balanced-match@1.0.2"
     },
     {
       "type": "library",
@@ -2161,21 +2611,21 @@
     },
     {
       "type": "library",
-      "name": "body-parser",
-      "version": "2.3.0",
-      "purl": "pkg:npm/body-parser@2.3.0"
+      "name": "birpc",
+      "version": "4.2.0",
+      "purl": "pkg:npm/birpc@4.2.0"
     },
     {
       "type": "library",
       "name": "bowser",
-      "version": "2.14.1",
-      "purl": "pkg:npm/bowser@2.14.1"
+      "version": "2.15.1",
+      "purl": "pkg:npm/bowser@2.15.1"
     },
     {
       "type": "library",
-      "name": "brace-expansion",
-      "version": "1.1.18",
-      "purl": "pkg:npm/brace-expansion@1.1.18"
+      "name": "brotli",
+      "version": "1.3.3",
+      "purl": "pkg:npm/brotli@1.3.3"
     },
     {
       "type": "library",
@@ -2186,8 +2636,14 @@
     {
       "type": "library",
       "name": "bundle-name",
-      "version": "4.1.0",
-      "purl": "pkg:npm/bundle-name@4.1.0"
+      "version": "4.1.1",
+      "purl": "pkg:npm/bundle-name@4.1.1"
+    },
+    {
+      "type": "library",
+      "name": "byte-counter",
+      "version": "0.1.0",
+      "purl": "pkg:npm/byte-counter@0.1.0"
     },
     {
       "type": "library",
@@ -2197,39 +2653,15 @@
     },
     {
       "type": "library",
-      "name": "call-bind-apply-helpers",
-      "version": "1.0.2",
-      "purl": "pkg:npm/call-bind-apply-helpers@1.0.2"
+      "name": "cacheable-lookup",
+      "version": "7.0.0",
+      "purl": "pkg:npm/cacheable-lookup@7.0.0"
     },
     {
       "type": "library",
-      "name": "call-bound",
-      "version": "1.0.4",
-      "purl": "pkg:npm/call-bound@1.0.4"
-    },
-    {
-      "type": "library",
-      "name": "callsites",
-      "version": "3.1.0",
-      "purl": "pkg:npm/callsites@3.1.0"
-    },
-    {
-      "type": "library",
-      "name": "chalk",
-      "version": "2.4.2",
-      "purl": "pkg:npm/chalk@2.4.2"
-    },
-    {
-      "type": "library",
-      "name": "chardet",
-      "version": "0.7.0",
-      "purl": "pkg:npm/chardet@0.7.0"
-    },
-    {
-      "type": "library",
-      "name": "chokidar",
-      "version": "4.0.3",
-      "purl": "pkg:npm/chokidar@4.0.3"
+      "name": "cacheable-request",
+      "version": "13.0.19",
+      "purl": "pkg:npm/cacheable-request@13.0.19"
     },
     {
       "type": "library",
@@ -2239,39 +2671,15 @@
     },
     {
       "type": "library",
-      "name": "cli-cursor",
-      "version": "2.1.0",
-      "purl": "pkg:npm/cli-cursor@2.1.0"
-    },
-    {
-      "type": "library",
-      "name": "cli-width",
-      "version": "2.2.1",
-      "purl": "pkg:npm/cli-width@2.2.1"
-    },
-    {
-      "type": "library",
-      "name": "clsx",
-      "version": "2.1.1",
-      "purl": "pkg:npm/clsx@2.1.1"
-    },
-    {
-      "type": "library",
-      "name": "color-convert",
-      "version": "1.9.3",
-      "purl": "pkg:npm/color-convert@1.9.3"
-    },
-    {
-      "type": "library",
-      "name": "color-name",
-      "version": "1.1.3",
-      "purl": "pkg:npm/color-name@1.1.3"
+      "name": "clone",
+      "version": "2.1.2",
+      "purl": "pkg:npm/clone@2.1.2"
     },
     {
       "type": "library",
       "name": "commander",
-      "version": "15.0.0",
-      "purl": "pkg:npm/commander@15.0.0"
+      "version": "15.1.0",
+      "purl": "pkg:npm/commander@15.1.0"
     },
     {
       "type": "library",
@@ -2282,26 +2690,8 @@
     {
       "type": "library",
       "name": "compression",
-      "version": "1.8.1",
-      "purl": "pkg:npm/compression@1.8.1"
-    },
-    {
-      "type": "library",
-      "name": "concat-map",
-      "version": "0.0.1",
-      "purl": "pkg:npm/concat-map@0.0.1"
-    },
-    {
-      "type": "library",
-      "name": "content-disposition",
-      "version": "1.1.0",
-      "purl": "pkg:npm/content-disposition@1.1.0"
-    },
-    {
-      "type": "library",
-      "name": "content-type",
-      "version": "1.0.5",
-      "purl": "pkg:npm/content-type@1.0.5"
+      "version": "1.8.2",
+      "purl": "pkg:npm/compression@1.8.2"
     },
     {
       "type": "library",
@@ -2311,33 +2701,9 @@
     },
     {
       "type": "library",
-      "name": "cookie-signature",
-      "version": "1.2.2",
-      "purl": "pkg:npm/cookie-signature@1.2.2"
-    },
-    {
-      "type": "library",
-      "name": "cookie",
-      "version": "0.7.2",
-      "purl": "pkg:npm/cookie@0.7.2"
-    },
-    {
-      "type": "library",
-      "name": "cors",
-      "version": "2.8.6",
-      "purl": "pkg:npm/cors@2.8.6"
-    },
-    {
-      "type": "library",
       "name": "cross-spawn",
-      "version": "6.0.6",
-      "purl": "pkg:npm/cross-spawn@6.0.6"
-    },
-    {
-      "type": "library",
-      "name": "cross-spawn",
-      "version": "7.0.6",
-      "purl": "pkg:npm/cross-spawn@7.0.6"
+      "version": "7.1.2",
+      "purl": "pkg:npm/cross-spawn@7.1.2"
     },
     {
       "type": "library",
@@ -2359,9 +2725,9 @@
     },
     {
       "type": "library",
-      "name": "deep-is",
-      "version": "0.1.4",
-      "purl": "pkg:npm/deep-is@0.1.4"
+      "name": "decompress-response",
+      "version": "10.0.0",
+      "purl": "pkg:npm/decompress-response@10.0.0"
     },
     {
       "type": "library",
@@ -2389,27 +2755,27 @@
     },
     {
       "type": "library",
+      "name": "destroy",
+      "version": "1.2.0",
+      "purl": "pkg:npm/destroy@1.2.0"
+    },
+    {
+      "type": "library",
       "name": "detect-libc",
       "version": "2.1.2",
       "purl": "pkg:npm/detect-libc@2.1.2"
     },
     {
       "type": "library",
+      "name": "dfa",
+      "version": "1.2.0",
+      "purl": "pkg:npm/dfa@1.2.0"
+    },
+    {
+      "type": "library",
       "name": "diff",
       "version": "9.0.0",
       "purl": "pkg:npm/diff@9.0.0"
-    },
-    {
-      "type": "library",
-      "name": "doctrine",
-      "version": "3.0.0",
-      "purl": "pkg:npm/doctrine@3.0.0"
-    },
-    {
-      "type": "library",
-      "name": "dunder-proto",
-      "version": "1.0.1",
-      "purl": "pkg:npm/dunder-proto@1.0.1"
     },
     {
       "type": "library",
@@ -2425,111 +2791,15 @@
     },
     {
       "type": "library",
-      "name": "emoji-regex",
-      "version": "7.0.3",
-      "purl": "pkg:npm/emoji-regex@7.0.3"
-    },
-    {
-      "type": "library",
       "name": "encodeurl",
-      "version": "2.0.0",
-      "purl": "pkg:npm/encodeurl@2.0.0"
-    },
-    {
-      "type": "library",
-      "name": "es-define-property",
-      "version": "1.0.1",
-      "purl": "pkg:npm/es-define-property@1.0.1"
-    },
-    {
-      "type": "library",
-      "name": "es-errors",
-      "version": "1.3.0",
-      "purl": "pkg:npm/es-errors@1.3.0"
-    },
-    {
-      "type": "library",
-      "name": "es-object-atoms",
-      "version": "1.1.2",
-      "purl": "pkg:npm/es-object-atoms@1.1.2"
+      "version": "2.0.3",
+      "purl": "pkg:npm/encodeurl@2.0.3"
     },
     {
       "type": "library",
       "name": "escape-html",
       "version": "1.0.3",
       "purl": "pkg:npm/escape-html@1.0.3"
-    },
-    {
-      "type": "library",
-      "name": "escape-string-regexp",
-      "version": "1.0.5",
-      "purl": "pkg:npm/escape-string-regexp@1.0.5"
-    },
-    {
-      "type": "library",
-      "name": "eslint-scope",
-      "version": "4.0.3",
-      "purl": "pkg:npm/eslint-scope@4.0.3"
-    },
-    {
-      "type": "library",
-      "name": "eslint-utils",
-      "version": "1.4.3",
-      "purl": "pkg:npm/eslint-utils@1.4.3"
-    },
-    {
-      "type": "library",
-      "name": "eslint-visitor-keys",
-      "version": "1.3.0",
-      "purl": "pkg:npm/eslint-visitor-keys@1.3.0"
-    },
-    {
-      "type": "library",
-      "name": "eslint",
-      "version": "5.16.0",
-      "purl": "pkg:npm/eslint@5.16.0"
-    },
-    {
-      "type": "library",
-      "name": "espree",
-      "version": "5.0.1",
-      "purl": "pkg:npm/espree@5.0.1"
-    },
-    {
-      "type": "library",
-      "name": "esprima",
-      "version": "4.0.1",
-      "purl": "pkg:npm/esprima@4.0.1"
-    },
-    {
-      "type": "library",
-      "name": "esquery",
-      "version": "1.7.0",
-      "purl": "pkg:npm/esquery@1.7.0"
-    },
-    {
-      "type": "library",
-      "name": "esrecurse",
-      "version": "4.3.0",
-      "purl": "pkg:npm/esrecurse@4.3.0"
-    },
-    {
-      "type": "library",
-      "name": "estraverse",
-      "version": "4.3.0",
-      "purl": "pkg:npm/estraverse@4.3.0"
-    },
-    {
-      "type": "library",
-      "name": "estraverse",
-      "version": "5.3.0",
-      "purl": "pkg:npm/estraverse@5.3.0"
-    },
-    {
-      "type": "library",
-      "name": "esutils",
-      "version": "2.0.3",
-      "purl": "pkg:npm/esutils@2.0.3"
     },
     {
       "type": "library",
@@ -2551,15 +2821,9 @@
     },
     {
       "type": "library",
-      "name": "express-rate-limit",
-      "version": "8.6.2",
-      "purl": "pkg:npm/express-rate-limit@8.6.2"
-    },
-    {
-      "type": "library",
-      "name": "express",
-      "version": "5.2.1",
-      "purl": "pkg:npm/express@5.2.1"
+      "name": "execa",
+      "version": "10.2.1",
+      "purl": "pkg:npm/execa@10.2.1"
     },
     {
       "type": "library",
@@ -2569,27 +2833,9 @@
     },
     {
       "type": "library",
-      "name": "external-editor",
-      "version": "3.1.0",
-      "purl": "pkg:npm/external-editor@3.1.0"
-    },
-    {
-      "type": "library",
       "name": "fast-deep-equal",
       "version": "3.1.3",
       "purl": "pkg:npm/fast-deep-equal@3.1.3"
-    },
-    {
-      "type": "library",
-      "name": "fast-json-stable-stringify",
-      "version": "2.1.0",
-      "purl": "pkg:npm/fast-json-stable-stringify@2.1.0"
-    },
-    {
-      "type": "library",
-      "name": "fast-levenshtein",
-      "version": "2.0.6",
-      "purl": "pkg:npm/fast-levenshtein@2.0.6"
     },
     {
       "type": "library",
@@ -2600,8 +2846,8 @@
     {
       "type": "library",
       "name": "fast-uri",
-      "version": "3.1.5",
-      "purl": "pkg:npm/fast-uri@3.1.5"
+      "version": "3.1.9",
+      "purl": "pkg:npm/fast-uri@3.1.9"
     },
     {
       "type": "library",
@@ -2612,38 +2858,32 @@
     {
       "type": "library",
       "name": "fflate",
+      "version": "0.8.2",
+      "purl": "pkg:npm/fflate@0.8.2"
+    },
+    {
+      "type": "library",
+      "name": "fflate",
       "version": "0.8.3",
       "purl": "pkg:npm/fflate@0.8.3"
     },
     {
       "type": "library",
       "name": "figures",
-      "version": "2.0.0",
-      "purl": "pkg:npm/figures@2.0.0"
+      "version": "6.1.0",
+      "purl": "pkg:npm/figures@6.1.0"
     },
     {
       "type": "library",
-      "name": "file-entry-cache",
-      "version": "5.0.1",
-      "purl": "pkg:npm/file-entry-cache@5.0.1"
+      "name": "fontkit",
+      "version": "2.0.4",
+      "purl": "pkg:npm/fontkit@2.0.4"
     },
     {
       "type": "library",
-      "name": "finalhandler",
-      "version": "2.1.1",
-      "purl": "pkg:npm/finalhandler@2.1.1"
-    },
-    {
-      "type": "library",
-      "name": "flat-cache",
-      "version": "2.0.1",
-      "purl": "pkg:npm/flat-cache@2.0.1"
-    },
-    {
-      "type": "library",
-      "name": "flatted",
-      "version": "2.0.2",
-      "purl": "pkg:npm/flatted@2.0.2"
+      "name": "form-data-encoder",
+      "version": "4.1.0",
+      "purl": "pkg:npm/form-data-encoder@4.1.0"
     },
     {
       "type": "library",
@@ -2653,39 +2893,9 @@
     },
     {
       "type": "library",
-      "name": "forwarded",
-      "version": "0.2.0",
-      "purl": "pkg:npm/forwarded@0.2.0"
-    },
-    {
-      "type": "library",
       "name": "fresh",
       "version": "2.0.0",
       "purl": "pkg:npm/fresh@2.0.0"
-    },
-    {
-      "type": "library",
-      "name": "fs-ext",
-      "version": "2.1.1",
-      "purl": "pkg:npm/fs-ext@2.1.1"
-    },
-    {
-      "type": "library",
-      "name": "fs.realpath",
-      "version": "1.0.0",
-      "purl": "pkg:npm/fs.realpath@1.0.0"
-    },
-    {
-      "type": "library",
-      "name": "function-bind",
-      "version": "1.1.2",
-      "purl": "pkg:npm/function-bind@1.1.2"
-    },
-    {
-      "type": "library",
-      "name": "functional-red-black-tree",
-      "version": "1.0.1",
-      "purl": "pkg:npm/functional-red-black-tree@1.0.1"
     },
     {
       "type": "library",
@@ -2701,27 +2911,9 @@
     },
     {
       "type": "library",
-      "name": "get-intrinsic",
-      "version": "1.3.0",
-      "purl": "pkg:npm/get-intrinsic@1.3.0"
-    },
-    {
-      "type": "library",
-      "name": "get-proto",
-      "version": "1.0.1",
-      "purl": "pkg:npm/get-proto@1.0.1"
-    },
-    {
-      "type": "library",
-      "name": "glob",
-      "version": "7.2.3",
-      "purl": "pkg:npm/glob@7.2.3"
-    },
-    {
-      "type": "library",
-      "name": "globals",
-      "version": "11.12.0",
-      "purl": "pkg:npm/globals@11.12.0"
+      "name": "get-stream",
+      "version": "9.0.1",
+      "purl": "pkg:npm/get-stream@9.0.1"
     },
     {
       "type": "library",
@@ -2737,33 +2929,21 @@
     },
     {
       "type": "library",
-      "name": "gopd",
-      "version": "1.2.0",
-      "purl": "pkg:npm/gopd@1.2.0"
+      "name": "got",
+      "version": "14.6.6",
+      "purl": "pkg:npm/got@14.6.6"
     },
     {
       "type": "library",
-      "name": "has-flag",
-      "version": "3.0.0",
-      "purl": "pkg:npm/has-flag@3.0.0"
+      "name": "hosted-git-info",
+      "version": "9.0.3",
+      "purl": "pkg:npm/hosted-git-info@9.0.3"
     },
     {
       "type": "library",
-      "name": "has-symbols",
-      "version": "1.1.0",
-      "purl": "pkg:npm/has-symbols@1.1.0"
-    },
-    {
-      "type": "library",
-      "name": "hasown",
-      "version": "2.0.4",
-      "purl": "pkg:npm/hasown@2.0.4"
-    },
-    {
-      "type": "library",
-      "name": "hono",
-      "version": "4.13.3",
-      "purl": "pkg:npm/hono@4.13.3"
+      "name": "http-cache-semantics",
+      "version": "4.3.0",
+      "purl": "pkg:npm/http-cache-semantics@4.3.0"
     },
     {
       "type": "library",
@@ -2774,8 +2954,14 @@
     {
       "type": "library",
       "name": "http-proxy-agent",
-      "version": "7.0.2",
-      "purl": "pkg:npm/http-proxy-agent@7.0.2"
+      "version": "9.1.0",
+      "purl": "pkg:npm/http-proxy-agent@9.1.0"
+    },
+    {
+      "type": "library",
+      "name": "http2-wrapper",
+      "version": "2.2.4",
+      "purl": "pkg:npm/http2-wrapper@2.2.4"
     },
     {
       "type": "library",
@@ -2785,63 +2971,21 @@
     },
     {
       "type": "library",
-      "name": "iconv-lite",
-      "version": "0.4.24",
-      "purl": "pkg:npm/iconv-lite@0.4.24"
+      "name": "https-proxy-agent",
+      "version": "9.1.0",
+      "purl": "pkg:npm/https-proxy-agent@9.1.0"
     },
     {
       "type": "library",
-      "name": "iconv-lite",
-      "version": "0.7.3",
-      "purl": "pkg:npm/iconv-lite@0.7.3"
-    },
-    {
-      "type": "library",
-      "name": "ignore",
-      "version": "4.0.6",
-      "purl": "pkg:npm/ignore@4.0.6"
-    },
-    {
-      "type": "library",
-      "name": "import-fresh",
-      "version": "3.3.1",
-      "purl": "pkg:npm/import-fresh@3.3.1"
-    },
-    {
-      "type": "library",
-      "name": "imurmurhash",
-      "version": "0.1.4",
-      "purl": "pkg:npm/imurmurhash@0.1.4"
-    },
-    {
-      "type": "library",
-      "name": "inflight",
-      "version": "1.0.6",
-      "purl": "pkg:npm/inflight@1.0.6"
+      "name": "human-signals",
+      "version": "8.0.1",
+      "purl": "pkg:npm/human-signals@8.0.1"
     },
     {
       "type": "library",
       "name": "inherits",
       "version": "2.0.4",
       "purl": "pkg:npm/inherits@2.0.4"
-    },
-    {
-      "type": "library",
-      "name": "inquirer",
-      "version": "6.5.2",
-      "purl": "pkg:npm/inquirer@6.5.2"
-    },
-    {
-      "type": "library",
-      "name": "ip-address",
-      "version": "10.5.0",
-      "purl": "pkg:npm/ip-address@10.5.0"
-    },
-    {
-      "type": "library",
-      "name": "ipaddr.js",
-      "version": "1.9.1",
-      "purl": "pkg:npm/ipaddr.js@1.9.1"
     },
     {
       "type": "library",
@@ -2857,12 +3001,6 @@
     },
     {
       "type": "library",
-      "name": "is-fullwidth-code-point",
-      "version": "2.0.0",
-      "purl": "pkg:npm/is-fullwidth-code-point@2.0.0"
-    },
-    {
-      "type": "library",
       "name": "is-in-ssh",
       "version": "1.0.0",
       "purl": "pkg:npm/is-in-ssh@1.0.0"
@@ -2875,9 +3013,21 @@
     },
     {
       "type": "library",
-      "name": "is-promise",
-      "version": "4.0.0",
-      "purl": "pkg:npm/is-promise@4.0.0"
+      "name": "is-plain-obj",
+      "version": "4.1.0",
+      "purl": "pkg:npm/is-plain-obj@4.1.0"
+    },
+    {
+      "type": "library",
+      "name": "is-stream",
+      "version": "4.0.1",
+      "purl": "pkg:npm/is-stream@4.0.1"
+    },
+    {
+      "type": "library",
+      "name": "is-unicode-supported",
+      "version": "2.1.0",
+      "purl": "pkg:npm/is-unicode-supported@2.1.0"
     },
     {
       "type": "library",
@@ -2894,8 +3044,8 @@
     {
       "type": "library",
       "name": "jose",
-      "version": "6.2.9",
-      "purl": "pkg:npm/jose@6.2.9"
+      "version": "6.2.19",
+      "purl": "pkg:npm/jose@6.2.19"
     },
     {
       "type": "library",
@@ -2906,14 +3056,14 @@
     {
       "type": "library",
       "name": "js-yaml",
-      "version": "3.15.2",
-      "purl": "pkg:npm/js-yaml@3.15.2"
+      "version": "4.3.2",
+      "purl": "pkg:npm/js-yaml@4.3.2"
     },
     {
       "type": "library",
-      "name": "js-yaml",
-      "version": "4.3.1",
-      "purl": "pkg:npm/js-yaml@4.3.1"
+      "name": "jsbi",
+      "version": "4.3.2",
+      "purl": "pkg:npm/jsbi@4.3.2"
     },
     {
       "type": "library",
@@ -2930,26 +3080,8 @@
     {
       "type": "library",
       "name": "json-schema-traverse",
-      "version": "0.4.1",
-      "purl": "pkg:npm/json-schema-traverse@0.4.1"
-    },
-    {
-      "type": "library",
-      "name": "json-schema-traverse",
       "version": "1.0.0",
       "purl": "pkg:npm/json-schema-traverse@1.0.0"
-    },
-    {
-      "type": "library",
-      "name": "json-schema-typed",
-      "version": "8.0.2",
-      "purl": "pkg:npm/json-schema-typed@8.0.2"
-    },
-    {
-      "type": "library",
-      "name": "json-stable-stringify-without-jsonify",
-      "version": "1.0.1",
-      "purl": "pkg:npm/json-stable-stringify-without-jsonify@1.0.1"
     },
     {
       "type": "library",
@@ -2965,27 +3097,15 @@
     },
     {
       "type": "library",
+      "name": "keyv",
+      "version": "5.6.0",
+      "purl": "pkg:npm/keyv@5.6.0"
+    },
+    {
+      "type": "library",
       "name": "koffi",
-      "version": "3.1.5",
-      "purl": "pkg:npm/koffi@3.1.5"
-    },
-    {
-      "type": "library",
-      "name": "levn",
-      "version": "0.3.0",
-      "purl": "pkg:npm/levn@0.3.0"
-    },
-    {
-      "type": "library",
-      "name": "lexical",
-      "version": "0.49.0",
-      "purl": "pkg:npm/lexical@0.49.0"
-    },
-    {
-      "type": "library",
-      "name": "lodash",
-      "version": "4.18.1",
-      "purl": "pkg:npm/lodash@4.18.1"
+      "version": "3.1.1",
+      "purl": "pkg:npm/koffi@3.1.1"
     },
     {
       "type": "library",
@@ -3001,21 +3121,15 @@
     },
     {
       "type": "library",
-      "name": "math-intrinsics",
-      "version": "1.1.0",
-      "purl": "pkg:npm/math-intrinsics@1.1.0"
+      "name": "lowercase-keys",
+      "version": "3.0.0",
+      "purl": "pkg:npm/lowercase-keys@3.0.0"
     },
     {
       "type": "library",
-      "name": "media-typer",
-      "version": "1.1.1",
-      "purl": "pkg:npm/media-typer@1.1.1"
-    },
-    {
-      "type": "library",
-      "name": "merge-descriptors",
-      "version": "2.0.0",
-      "purl": "pkg:npm/merge-descriptors@2.0.0"
+      "name": "lru-cache",
+      "version": "11.5.4",
+      "purl": "pkg:npm/lru-cache@11.5.4"
     },
     {
       "type": "library",
@@ -3031,27 +3145,15 @@
     },
     {
       "type": "library",
-      "name": "mimic-fn",
-      "version": "1.2.0",
-      "purl": "pkg:npm/mimic-fn@1.2.0"
+      "name": "mimic-response",
+      "version": "4.0.0",
+      "purl": "pkg:npm/mimic-response@4.0.0"
     },
     {
       "type": "library",
-      "name": "minimatch",
-      "version": "3.1.5",
-      "purl": "pkg:npm/minimatch@3.1.5"
-    },
-    {
-      "type": "library",
-      "name": "minimist",
-      "version": "1.2.8",
-      "purl": "pkg:npm/minimist@1.2.8"
-    },
-    {
-      "type": "library",
-      "name": "mkdirp",
-      "version": "0.5.6",
-      "purl": "pkg:npm/mkdirp@0.5.6"
+      "name": "minisearch",
+      "version": "7.2.0",
+      "purl": "pkg:npm/minisearch@7.2.0"
     },
     {
       "type": "library",
@@ -3067,24 +3169,6 @@
     },
     {
       "type": "library",
-      "name": "mute-stream",
-      "version": "0.0.7",
-      "purl": "pkg:npm/mute-stream@0.0.7"
-    },
-    {
-      "type": "library",
-      "name": "nan",
-      "version": "2.28.0",
-      "purl": "pkg:npm/nan@2.28.0"
-    },
-    {
-      "type": "library",
-      "name": "natural-compare",
-      "version": "1.4.0",
-      "purl": "pkg:npm/natural-compare@1.4.0"
-    },
-    {
-      "type": "library",
       "name": "negotiator",
       "version": "0.6.4",
       "purl": "pkg:npm/negotiator@0.6.4"
@@ -3092,14 +3176,8 @@
     {
       "type": "library",
       "name": "negotiator",
-      "version": "1.0.0",
-      "purl": "pkg:npm/negotiator@1.0.0"
-    },
-    {
-      "type": "library",
-      "name": "nice-try",
-      "version": "1.0.5",
-      "purl": "pkg:npm/nice-try@1.0.5"
+      "version": "1.1.0",
+      "purl": "pkg:npm/negotiator@1.1.0"
     },
     {
       "type": "library",
@@ -3110,20 +3188,20 @@
     {
       "type": "library",
       "name": "node-addon-native-custom-loader",
-      "version": "0.1.5",
-      "purl": "pkg:npm/node-addon-native-custom-loader@0.1.5"
+      "version": "0.1.10",
+      "purl": "pkg:npm/node-addon-native-custom-loader@0.1.10"
     },
     {
       "type": "library",
       "name": "node-addon-require-builtin-win32-x64-msvc",
-      "version": "0.1.5",
-      "purl": "pkg:npm/node-addon-require-builtin-win32-x64-msvc@0.1.5"
+      "version": "0.1.10",
+      "purl": "pkg:npm/node-addon-require-builtin-win32-x64-msvc@0.1.10"
     },
     {
       "type": "library",
       "name": "node-addon-require-builtin",
-      "version": "0.1.5",
-      "purl": "pkg:npm/node-addon-require-builtin@0.1.5"
+      "version": "0.1.10",
+      "purl": "pkg:npm/node-addon-require-builtin@0.1.10"
     },
     {
       "type": "library",
@@ -3145,21 +3223,21 @@
     },
     {
       "type": "library",
-      "name": "object-assign",
-      "version": "4.1.1",
-      "purl": "pkg:npm/object-assign@4.1.1"
+      "name": "normalize-url",
+      "version": "8.1.1",
+      "purl": "pkg:npm/normalize-url@8.1.1"
     },
     {
       "type": "library",
-      "name": "object-inspect",
-      "version": "1.13.4",
-      "purl": "pkg:npm/object-inspect@1.13.4"
+      "name": "npm-run-path",
+      "version": "6.0.0",
+      "purl": "pkg:npm/npm-run-path@6.0.0"
     },
     {
       "type": "library",
       "name": "on-finished",
-      "version": "2.4.1",
-      "purl": "pkg:npm/on-finished@2.4.1"
+      "version": "2.4.2",
+      "purl": "pkg:npm/on-finished@2.4.2"
     },
     {
       "type": "library",
@@ -3169,39 +3247,27 @@
     },
     {
       "type": "library",
-      "name": "once",
-      "version": "1.4.0",
-      "purl": "pkg:npm/once@1.4.0"
-    },
-    {
-      "type": "library",
-      "name": "onetime",
-      "version": "2.0.1",
-      "purl": "pkg:npm/onetime@2.0.1"
-    },
-    {
-      "type": "library",
       "name": "open",
-      "version": "11.0.1",
-      "purl": "pkg:npm/open@11.0.1"
+      "version": "11.0.4",
+      "purl": "pkg:npm/open@11.0.4"
     },
     {
       "type": "library",
       "name": "openai",
-      "version": "6.40.0",
-      "purl": "pkg:npm/openai@6.40.0"
+      "version": "7.59.0",
+      "purl": "pkg:npm/openai@7.59.0"
     },
     {
       "type": "library",
-      "name": "optionator",
-      "version": "0.8.3",
-      "purl": "pkg:npm/optionator@0.8.3"
+      "name": "p-cancelable",
+      "version": "4.0.1",
+      "purl": "pkg:npm/p-cancelable@4.0.1"
     },
     {
       "type": "library",
-      "name": "os-tmpdir",
-      "version": "1.0.2",
-      "purl": "pkg:npm/os-tmpdir@1.0.2"
+      "name": "p-limit",
+      "version": "7.3.3",
+      "purl": "pkg:npm/p-limit@7.3.3"
     },
     {
       "type": "library",
@@ -3211,9 +3277,15 @@
     },
     {
       "type": "library",
-      "name": "parent-module",
-      "version": "1.0.1",
-      "purl": "pkg:npm/parent-module@1.0.1"
+      "name": "pako",
+      "version": "0.2.9",
+      "purl": "pkg:npm/pako@0.2.9"
+    },
+    {
+      "type": "library",
+      "name": "parse-ms",
+      "version": "4.0.0",
+      "purl": "pkg:npm/parse-ms@4.0.0"
     },
     {
       "type": "library",
@@ -3229,33 +3301,15 @@
     },
     {
       "type": "library",
-      "name": "path-is-absolute",
-      "version": "1.0.1",
-      "purl": "pkg:npm/path-is-absolute@1.0.1"
-    },
-    {
-      "type": "library",
-      "name": "path-is-inside",
-      "version": "1.0.2",
-      "purl": "pkg:npm/path-is-inside@1.0.2"
-    },
-    {
-      "type": "library",
-      "name": "path-key",
-      "version": "2.0.1",
-      "purl": "pkg:npm/path-key@2.0.1"
-    },
-    {
-      "type": "library",
       "name": "path-key",
       "version": "3.1.1",
       "purl": "pkg:npm/path-key@3.1.1"
     },
     {
       "type": "library",
-      "name": "path-to-regexp",
-      "version": "8.4.2",
-      "purl": "pkg:npm/path-to-regexp@8.4.2"
+      "name": "path-key",
+      "version": "4.0.0",
+      "purl": "pkg:npm/path-key@4.0.0"
     },
     {
       "type": "library",
@@ -3266,74 +3320,50 @@
     {
       "type": "library",
       "name": "picomatch",
-      "version": "4.0.5",
-      "purl": "pkg:npm/picomatch@4.0.5"
+      "version": "4.0.7",
+      "purl": "pkg:npm/picomatch@4.0.7"
     },
     {
       "type": "library",
       "name": "pkce-challenge",
-      "version": "5.0.1",
-      "purl": "pkg:npm/pkce-challenge@5.0.1"
+      "version": "5.0.2",
+      "purl": "pkg:npm/pkce-challenge@5.0.2"
     },
     {
       "type": "library",
       "name": "powershell-utils",
-      "version": "0.1.0",
-      "purl": "pkg:npm/powershell-utils@0.1.0"
+      "version": "0.2.1",
+      "purl": "pkg:npm/powershell-utils@0.2.1"
     },
     {
       "type": "library",
-      "name": "powershell-utils",
-      "version": "0.2.0",
-      "purl": "pkg:npm/powershell-utils@0.2.0"
-    },
-    {
-      "type": "library",
-      "name": "prelude-ls",
-      "version": "1.1.2",
-      "purl": "pkg:npm/prelude-ls@1.1.2"
-    },
-    {
-      "type": "library",
-      "name": "progress",
-      "version": "2.0.3",
-      "purl": "pkg:npm/progress@2.0.3"
+      "name": "pretty-ms",
+      "version": "9.3.1",
+      "purl": "pkg:npm/pretty-ms@9.3.1"
     },
     {
       "type": "library",
       "name": "protobufjs",
-      "version": "7.6.5",
-      "purl": "pkg:npm/protobufjs@7.6.5"
+      "version": "7.6.6",
+      "purl": "pkg:npm/protobufjs@7.6.6"
     },
     {
       "type": "library",
-      "name": "proxy-addr",
-      "version": "2.0.7",
-      "purl": "pkg:npm/proxy-addr@2.0.7"
+      "name": "proxy-agent-negotiate",
+      "version": "1.1.0",
+      "purl": "pkg:npm/proxy-agent-negotiate@1.1.0"
     },
     {
       "type": "library",
-      "name": "punycode",
-      "version": "2.3.1",
-      "purl": "pkg:npm/punycode@2.3.1"
-    },
-    {
-      "type": "library",
-      "name": "qs",
-      "version": "6.15.3",
-      "purl": "pkg:npm/qs@6.15.3"
+      "name": "quick-lru",
+      "version": "5.1.1",
+      "purl": "pkg:npm/quick-lru@5.1.1"
     },
     {
       "type": "library",
       "name": "range-parser",
       "version": "1.3.0",
       "purl": "pkg:npm/range-parser@1.3.0"
-    },
-    {
-      "type": "library",
-      "name": "raw-body",
-      "version": "3.0.2",
-      "purl": "pkg:npm/raw-body@3.0.2"
     },
     {
       "type": "library",
@@ -3350,20 +3380,8 @@
     {
       "type": "library",
       "name": "readdirp",
-      "version": "4.1.2",
-      "purl": "pkg:npm/readdirp@4.1.2"
-    },
-    {
-      "type": "library",
-      "name": "readdirp",
       "version": "5.1.1",
       "purl": "pkg:npm/readdirp@5.1.1"
-    },
-    {
-      "type": "library",
-      "name": "regexpp",
-      "version": "2.0.1",
-      "purl": "pkg:npm/regexpp@2.0.1"
     },
     {
       "type": "library",
@@ -3373,21 +3391,27 @@
     },
     {
       "type": "library",
-      "name": "resolve-from",
-      "version": "4.0.0",
-      "purl": "pkg:npm/resolve-from@4.0.0"
+      "name": "resolve-alpn",
+      "version": "1.2.1",
+      "purl": "pkg:npm/resolve-alpn@1.2.1"
     },
     {
       "type": "library",
       "name": "resolve.exports",
-      "version": "2.0.3",
-      "purl": "pkg:npm/resolve.exports@2.0.3"
+      "version": "2.0.4",
+      "purl": "pkg:npm/resolve.exports@2.0.4"
     },
     {
       "type": "library",
-      "name": "restore-cursor",
-      "version": "2.0.0",
-      "purl": "pkg:npm/restore-cursor@2.0.0"
+      "name": "responselike",
+      "version": "4.0.2",
+      "purl": "pkg:npm/responselike@4.0.2"
+    },
+    {
+      "type": "library",
+      "name": "restructure",
+      "version": "3.0.2",
+      "purl": "pkg:npm/restructure@3.0.2"
     },
     {
       "type": "library",
@@ -3397,15 +3421,9 @@
     },
     {
       "type": "library",
-      "name": "rimraf",
-      "version": "2.6.3",
-      "purl": "pkg:npm/rimraf@2.6.3"
-    },
-    {
-      "type": "library",
-      "name": "router",
-      "version": "2.2.0",
-      "purl": "pkg:npm/router@2.2.0"
+      "name": "rrule",
+      "version": "2.8.1",
+      "purl": "pkg:npm/rrule@2.8.1"
     },
     {
       "type": "library",
@@ -3415,27 +3433,15 @@
     },
     {
       "type": "library",
-      "name": "run-async",
-      "version": "2.4.1",
-      "purl": "pkg:npm/run-async@2.4.1"
-    },
-    {
-      "type": "library",
-      "name": "rxjs",
-      "version": "6.6.7",
-      "purl": "pkg:npm/rxjs@6.6.7"
-    },
-    {
-      "type": "library",
       "name": "safe-buffer",
       "version": "5.2.1",
       "purl": "pkg:npm/safe-buffer@5.2.1"
     },
     {
       "type": "library",
-      "name": "safer-buffer",
-      "version": "2.1.2",
-      "purl": "pkg:npm/safer-buffer@2.1.2"
+      "name": "saxes",
+      "version": "6.0.0",
+      "purl": "pkg:npm/saxes@6.0.0"
     },
     {
       "type": "library",
@@ -3446,14 +3452,8 @@
     {
       "type": "library",
       "name": "semver",
-      "version": "5.7.2",
-      "purl": "pkg:npm/semver@5.7.2"
-    },
-    {
-      "type": "library",
-      "name": "semver",
-      "version": "7.8.5",
-      "purl": "pkg:npm/semver@7.8.5"
+      "version": "7.8.6",
+      "purl": "pkg:npm/semver@7.8.6"
     },
     {
       "type": "library",
@@ -3476,14 +3476,8 @@
     {
       "type": "library",
       "name": "sharp",
-      "version": "0.35.3",
-      "purl": "pkg:npm/sharp@0.35.3"
-    },
-    {
-      "type": "library",
-      "name": "shebang-command",
-      "version": "1.2.0",
-      "purl": "pkg:npm/shebang-command@1.2.0"
+      "version": "0.35.5",
+      "purl": "pkg:npm/sharp@0.35.5"
     },
     {
       "type": "library",
@@ -3494,62 +3488,38 @@
     {
       "type": "library",
       "name": "shebang-regex",
-      "version": "1.0.0",
-      "purl": "pkg:npm/shebang-regex@1.0.0"
-    },
-    {
-      "type": "library",
-      "name": "shebang-regex",
       "version": "3.0.0",
       "purl": "pkg:npm/shebang-regex@3.0.0"
     },
     {
       "type": "library",
-      "name": "side-channel-list",
-      "version": "1.0.1",
-      "purl": "pkg:npm/side-channel-list@1.0.1"
+      "name": "shell-quote",
+      "version": "1.12.0",
+      "purl": "pkg:npm/shell-quote@1.12.0"
     },
     {
       "type": "library",
-      "name": "side-channel-map",
-      "version": "1.0.1",
-      "purl": "pkg:npm/side-channel-map@1.0.1"
+      "name": "sherpa-onnx-node",
+      "version": "1.13.8",
+      "purl": "pkg:npm/sherpa-onnx-node@1.13.8"
     },
     {
       "type": "library",
-      "name": "side-channel-weakmap",
-      "version": "1.0.2",
-      "purl": "pkg:npm/side-channel-weakmap@1.0.2"
-    },
-    {
-      "type": "library",
-      "name": "side-channel",
-      "version": "1.1.1",
-      "purl": "pkg:npm/side-channel@1.1.1"
+      "name": "sherpa-onnx-win-x64",
+      "version": "1.13.8",
+      "purl": "pkg:npm/sherpa-onnx-win-x64@1.13.8"
     },
     {
       "type": "library",
       "name": "signal-exit",
-      "version": "3.0.7",
-      "purl": "pkg:npm/signal-exit@3.0.7"
-    },
-    {
-      "type": "library",
-      "name": "slice-ansi",
-      "version": "2.1.0",
-      "purl": "pkg:npm/slice-ansi@2.1.0"
-    },
-    {
-      "type": "library",
-      "name": "sprintf-js",
-      "version": "1.0.3",
-      "purl": "pkg:npm/sprintf-js@1.0.3"
+      "version": "4.1.0",
+      "purl": "pkg:npm/signal-exit@4.1.0"
     },
     {
       "type": "library",
       "name": "standardwebhooks",
-      "version": "1.1.1",
-      "purl": "pkg:npm/standardwebhooks@1.1.1"
+      "version": "1.3.0",
+      "purl": "pkg:npm/standardwebhooks@1.3.0"
     },
     {
       "type": "library",
@@ -3559,63 +3529,15 @@
     },
     {
       "type": "library",
-      "name": "string-width",
-      "version": "2.1.1",
-      "purl": "pkg:npm/string-width@2.1.1"
-    },
-    {
-      "type": "library",
-      "name": "string-width",
-      "version": "3.1.0",
-      "purl": "pkg:npm/string-width@3.1.0"
-    },
-    {
-      "type": "library",
-      "name": "strip-ansi",
+      "name": "strip-final-newline",
       "version": "4.0.0",
-      "purl": "pkg:npm/strip-ansi@4.0.0"
+      "purl": "pkg:npm/strip-final-newline@4.0.0"
     },
     {
       "type": "library",
-      "name": "strip-ansi",
-      "version": "5.2.0",
-      "purl": "pkg:npm/strip-ansi@5.2.0"
-    },
-    {
-      "type": "library",
-      "name": "strip-json-comments",
-      "version": "2.0.1",
-      "purl": "pkg:npm/strip-json-comments@2.0.1"
-    },
-    {
-      "type": "library",
-      "name": "supports-color",
-      "version": "5.5.0",
-      "purl": "pkg:npm/supports-color@5.5.0"
-    },
-    {
-      "type": "library",
-      "name": "table",
-      "version": "5.4.6",
-      "purl": "pkg:npm/table@5.4.6"
-    },
-    {
-      "type": "library",
-      "name": "text-table",
-      "version": "0.2.0",
-      "purl": "pkg:npm/text-table@0.2.0"
-    },
-    {
-      "type": "library",
-      "name": "through",
-      "version": "2.3.8",
-      "purl": "pkg:npm/through@2.3.8"
-    },
-    {
-      "type": "library",
-      "name": "tmp",
-      "version": "0.0.33",
-      "purl": "pkg:npm/tmp@0.0.33"
+      "name": "tiny-inflate",
+      "version": "1.0.3",
+      "purl": "pkg:npm/tiny-inflate@1.0.3"
     },
     {
       "type": "library",
@@ -3632,68 +3554,50 @@
     {
       "type": "library",
       "name": "tslib",
-      "version": "1.14.1",
-      "purl": "pkg:npm/tslib@1.14.1"
-    },
-    {
-      "type": "library",
-      "name": "tslib",
-      "version": "2.8.1",
-      "purl": "pkg:npm/tslib@2.8.1"
+      "version": "2.9.1",
+      "purl": "pkg:npm/tslib@2.9.1"
     },
     {
       "type": "library",
       "name": "turndown",
-      "version": "7.2.4",
-      "purl": "pkg:npm/turndown@7.2.4"
+      "version": "7.2.5",
+      "purl": "pkg:npm/turndown@7.2.5"
     },
     {
       "type": "library",
-      "name": "type-check",
-      "version": "0.3.2",
-      "purl": "pkg:npm/type-check@0.3.2"
-    },
-    {
-      "type": "library",
-      "name": "type-is",
-      "version": "2.1.0",
-      "purl": "pkg:npm/type-is@2.1.0"
-    },
-    {
-      "type": "library",
-      "name": "typebox",
-      "version": "1.3.7",
-      "purl": "pkg:npm/typebox@1.3.7"
+      "name": "type-fest",
+      "version": "4.41.0",
+      "purl": "pkg:npm/type-fest@4.41.0"
     },
     {
       "type": "library",
       "name": "undici-types",
-      "version": "8.3.0",
-      "purl": "pkg:npm/undici-types@8.3.0"
+      "version": "8.9.0",
+      "purl": "pkg:npm/undici-types@8.9.0"
     },
     {
       "type": "library",
       "name": "undici",
-      "version": "8.10.2",
-      "purl": "pkg:npm/undici@8.10.2"
+      "version": "8.11.2",
+      "purl": "pkg:npm/undici@8.11.2"
     },
     {
       "type": "library",
-      "name": "unpipe",
-      "version": "1.0.0",
-      "purl": "pkg:npm/unpipe@1.0.0"
+      "name": "unicode-properties",
+      "version": "1.4.1",
+      "purl": "pkg:npm/unicode-properties@1.4.1"
     },
     {
       "type": "library",
-      "name": "uri-js",
-      "version": "4.4.1",
-      "purl": "pkg:npm/uri-js@4.4.1"
+      "name": "unicode-trie",
+      "version": "2.0.0",
+      "purl": "pkg:npm/unicode-trie@2.0.0"
     },
     {
       "type": "library",
-      "name": "use-sync-external-store",
-      "version": "1.2.0",
-      "purl": "pkg:npm/use-sync-external-store@1.2.0"
+      "name": "unicorn-magic",
+      "version": "0.3.0",
+      "purl": "pkg:npm/unicorn-magic@0.3.0"
     },
     {
       "type": "library",
@@ -3709,9 +3613,9 @@
     },
     {
       "type": "library",
-      "name": "which",
-      "version": "1.3.1",
-      "purl": "pkg:npm/which@1.3.1"
+      "name": "which-command",
+      "version": "0.1.0",
+      "purl": "pkg:npm/which-command@0.1.0"
     },
     {
       "type": "library",
@@ -3721,51 +3625,51 @@
     },
     {
       "type": "library",
-      "name": "word-wrap",
-      "version": "1.2.5",
-      "purl": "pkg:npm/word-wrap@1.2.5"
-    },
-    {
-      "type": "library",
-      "name": "wrappy",
-      "version": "1.0.2",
-      "purl": "pkg:npm/wrappy@1.0.2"
-    },
-    {
-      "type": "library",
-      "name": "write",
-      "version": "1.0.3",
-      "purl": "pkg:npm/write@1.0.3"
-    },
-    {
-      "type": "library",
       "name": "ws",
-      "version": "8.21.3",
-      "purl": "pkg:npm/ws@8.21.3"
+      "version": "8.23.1",
+      "purl": "pkg:npm/ws@8.23.1"
     },
     {
       "type": "library",
       "name": "wsl-utils",
-      "version": "1.0.0",
-      "purl": "pkg:npm/wsl-utils@1.0.0"
+      "version": "1.0.1",
+      "purl": "pkg:npm/wsl-utils@1.0.1"
+    },
+    {
+      "type": "library",
+      "name": "xmlchars",
+      "version": "2.2.0",
+      "purl": "pkg:npm/xmlchars@2.2.0"
     },
     {
       "type": "library",
       "name": "yaml",
-      "version": "2.9.0",
-      "purl": "pkg:npm/yaml@2.9.0"
+      "version": "2.9.1",
+      "purl": "pkg:npm/yaml@2.9.1"
     },
     {
       "type": "library",
-      "name": "zod-to-json-schema",
-      "version": "3.25.2",
-      "purl": "pkg:npm/zod-to-json-schema@3.25.2"
+      "name": "yocto-queue",
+      "version": "1.2.2",
+      "purl": "pkg:npm/yocto-queue@1.2.2"
+    },
+    {
+      "type": "library",
+      "name": "yoctocolors",
+      "version": "2.2.0",
+      "purl": "pkg:npm/yoctocolors@2.2.0"
     },
     {
       "type": "library",
       "name": "zod",
-      "version": "4.4.3",
-      "purl": "pkg:npm/zod@4.4.3"
+      "version": "4.6.6",
+      "purl": "pkg:npm/zod@4.6.6"
+    },
+    {
+      "type": "library",
+      "name": "zod",
+      "version": "4.6.7",
+      "purl": "pkg:npm/zod@4.6.7"
     }
   ]
 }

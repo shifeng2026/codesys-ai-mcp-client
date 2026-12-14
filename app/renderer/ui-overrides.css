@@ -534,3 +534,84 @@ button.codesys-ai-live-row:hover .codesys-ai-live-chevron, button.codesys-ai-liv
 .knowledge-status-group { margin-top:8px!important; background:#fafafa!important; }
 .repository-details { margin-top:12px!important; }
 @media(max-width:1000px){.knowledge-create-row{grid-template-columns:1fr 110px 1.5fr}.knowledge-create-row button{grid-row:2}}
+
+/* ── TaskHive shell plugin surfaces：跟随 DSH 深色主题 ───────────── */
+html[data-taskhive-theme="dark"]{
+  color-scheme:dark;
+  --line:#2c323b; --muted:#9aa4b0; --blue:#7d9cff; --blue-soft:#1b2535;
+  --surface:#181c21; --panel:#1f242a; --shadow:0 8px 24px rgba(0,0,0,.45);
+  background:#151517; color:#e6e8eb;
+}
+html[data-taskhive-theme="dark"] body,
+html[data-taskhive-theme="dark"] .main-panel,
+html[data-taskhive-theme="dark"] .workspace,
+html[data-taskhive-theme="dark"] .plugin-overlay,
+html[data-taskhive-theme="dark"] .plugin-content,
+html[data-taskhive-theme="dark"][data-surface-embed="true"],
+html[data-taskhive-theme="dark"][data-surface-embed="true"] body,
+html[data-taskhive-theme="dark"][data-surface-embed="true"] .main-panel,
+html[data-taskhive-theme="dark"][data-surface-embed="true"] .workspace,
+html[data-taskhive-theme="dark"][data-surface-embed="true"] .plugin-overlay{background:#151517!important;color:#e6e8eb!important}
+html[data-taskhive-theme="dark"] .codesys-surface{background:#151517!important;color:#e6e8eb!important}
+html[data-taskhive-theme="dark"] .codesys-toolbar-group{border-left-color:#2c323b!important}
+html[data-taskhive-theme="dark"] .codesys-toolbar select,
+html[data-taskhive-theme="dark"] .codesys-toolbar input{background:#1a1f25!important;color:#e6e8eb!important;border-color:#353c47!important}
+html[data-taskhive-theme="dark"] .codesys-toolbar .codesys-toolbar-button{background:#20252c!important;border-color:#353c47!important;color:#cfd7e2!important}
+html[data-taskhive-theme="dark"] .codesys-toolbar .codesys-toolbar-button:hover{background:#2a3039!important;border-color:#3e4652!important;color:#fff!important}
+html[data-taskhive-theme="dark"] .codesys-toolbar .codesys-icon-button{color:#cfd7e2!important}
+html[data-taskhive-theme="dark"] .codesys-toolbar .codesys-icon-button.secondary:hover{background:#2a3039!important;border-color:#3e4652!important}
+html[data-taskhive-theme="dark"] .codesys-stage,
+html[data-taskhive-theme="dark"] .codesys-stage *{color:#9aa4b0}
+html[data-taskhive-theme="dark"] .codesys-ai-drawer,
+html[data-taskhive-theme="dark"] .codesys-ai-thread,
+html[data-taskhive-theme="dark"] .codesys-ai-compose{background:#1a1f25!important;border-color:#2c323b!important;color:#e6e8eb!important}
+html[data-taskhive-theme="dark"] input,
+html[data-taskhive-theme="dark"] textarea,
+html[data-taskhive-theme="dark"] select{background:#1a1f25!important;color:#e6e8eb!important;border-color:#353c47!important}
+html[data-taskhive-theme="dark"] input::placeholder,
+html[data-taskhive-theme="dark"] textarea::placeholder{color:#78828f!important}
+html[data-taskhive-theme="dark"] .surface-card,
+html[data-taskhive-theme="dark"] .card,
+html[data-taskhive-theme="dark"] .knowledge-card,
+html[data-taskhive-theme="dark"] .window-row,
+html[data-taskhive-theme="dark"] .plugin-row,
+html[data-taskhive-theme="dark"] .plugin-placement-row,
+html[data-taskhive-theme="dark"] .knowledge-book{background:#1a1f25!important;color:#e6e8eb!important;border-color:#2c323b!important}
+html[data-taskhive-theme="dark"] .surface-card h2,
+html[data-taskhive-theme="dark"] .card h2,
+html[data-taskhive-theme="dark"] .surface-card strong,
+html[data-taskhive-theme="dark"] .knowledge-book strong{color:#e6e8eb!important}
+html[data-taskhive-theme="dark"] .surface-card p,
+html[data-taskhive-theme="dark"] .surface-card .eyebrow,
+html[data-taskhive-theme="dark"] .knowledge-book small{color:#9aa4b0!important}
+html[data-taskhive-theme="dark"] .knowledge-book:hover{background:#232930!important;border-color:#3e4652!important}
+html[data-taskhive-theme="dark"] button.primary,
+html[data-taskhive-theme="dark"] .composer button{background:#4F6EF2!important;color:#fff!important;border-color:#4F6EF2!important}
+html[data-taskhive-theme="dark"] button.primary:hover,
+html[data-taskhive-theme="dark"] .composer button:hover{background:#3F5CE0!important;border-color:#3F5CE0!important}
+html[data-taskhive-theme="dark"] button.secondary{background:#20252c!important;color:#e6e8eb!important;border-color:#353c47!important}
+html[data-taskhive-theme="dark"] .notice{background:#2a2315!important;color:#f4c46a!important;border-left-color:#c99a3e!important}
+html[data-taskhive-theme="dark"] .badge,
+html[data-taskhive-theme="dark"] .knowledge-card-head span{background:#2a3039!important;color:#cfd7e2!important}
+html[data-taskhive-theme="dark"] .knowledge-create-row input,
+html[data-taskhive-theme="dark"] .knowledge-create-row select,
+html[data-taskhive-theme="dark"] .knowledge-create-row textarea,
+html[data-taskhive-theme="dark"] .knowledge-sync-row input{border-color:#353c47!important}
+html[data-taskhive-theme="dark"] .settings-tab{color:#9aa4b0!important}
+html[data-taskhive-theme="dark"] .settings-tab:hover{background:#20252c!important}
+html[data-taskhive-theme="dark"] .settings-tab.active{background:#1b2535!important;border-color:#2d3d63!important;color:#a9bdff!important}
+
+html[data-taskhive-theme="dark"] .codesys-head-row>.codesys-status-strip{background:#1a1f25!important;border-color:#2c323b!important;color:#aeb6c1!important}
+html[data-taskhive-theme="dark"] .codesys-status-strip>span{border-right-color:#2c323b!important}
+html[data-taskhive-theme="dark"] .codesys-status-action{background:#20252c!important;border-color:#353c47!important;color:#cfd7e2!important}
+html[data-taskhive-theme="dark"] .codesys-body,
+html[data-taskhive-theme="dark"] .codesys-output-tray,
+html[data-taskhive-theme="dark"] .codesys-stream,
+html[data-taskhive-theme="dark"] .stream-panel{background:transparent!important;color:#e6e8eb!important}
+html[data-taskhive-theme="dark"] .codesys-stream .empty,
+html[data-taskhive-theme="dark"] .empty{color:#8d97a4!important}
+html[data-taskhive-theme="dark"] .code,
+html[data-taskhive-theme="dark"] .codesys-output-tray .code{background:#1a1f25!important;color:#d7dde5!important}
+html[data-taskhive-theme="dark"] .meta-row{color:#9aa4b0!important}
+html[data-taskhive-theme="dark"] .meta-row strong{color:#e6e8eb!important}
+html[data-taskhive-theme="dark"] hr{border-top-color:#2c323b!important}

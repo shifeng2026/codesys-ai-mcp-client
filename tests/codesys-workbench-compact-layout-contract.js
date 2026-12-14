@@ -327,10 +327,10 @@ assert(
 );
 
 const ALL_ACTION_LABELS = ['刷新', '选择工程', 'AI 审核', '编译', '回退',
-  '登录', '断开', '下载', '在线修改', '启动', '停止', '复位', '写值', 'Force', '取消强制'];
+  '登录', '断开', '下载', '启动', '停止', '复位', '写值', 'Force', '取消强制'];
 assert(
   ALL_ACTION_LABELS.every((label) => client.includes(`h('span', { className: 'taskhive-codesys-action-label' }, '${label}')`)),
-  'every one of the 15 fixed first-row functions must carry a text label',
+  'every one of the 14 fixed first-row functions must carry a text label',
 );
 // 「扫描设备」是第 16 个入口，但它的文案会变（绑定设备后变成「已绑定」），
 // 所以单独断言：它同样必须带文字标签（窄栏才允许退化成一个图标）。
@@ -339,7 +339,7 @@ assert(
   'the scan entry must keep its text label (it becomes 已绑定 after binding a device)',
 );
 // 用户要求：所有功能都在第一行，且**没有**任何一个因状态而不渲染。
-const firstRowStart = client.indexOf("h('div', { className: 'taskhive-codesys-project-actions' }");
+const firstRowStart = client.indexOf("h('div', { className: 'taskhive-codesys-project-actions'");
 const firstRowEnd = client.indexOf('className: `taskhive-codesys-commandbar', firstRowStart);
 const firstRow = client.slice(firstRowStart, firstRowEnd);
 assert(firstRowStart > 0 && firstRowEnd > firstRowStart, 'the first row must exist');
@@ -349,7 +349,7 @@ assert(
 );
 for (const marker of ['data-codesys-detect-project', 'data-codesys-select-project', 'data-codesys-compile', 'data-codesys-rollback',
   'data-codesys-online-scan-open', 'data-codesys-online-login', 'data-codesys-online-logout', 'data-codesys-online-download',
-  'data-codesys-online-change', 'data-codesys-online-start', 'data-codesys-online-stop', 'data-codesys-online-reset',
+  'data-codesys-online-start', 'data-codesys-online-stop', 'data-codesys-online-reset',
   'data-codesys-online-write', 'data-codesys-online-force', 'data-codesys-online-unforce']) {
   assert(firstRow.includes(marker), `${marker} must live in the first row`);
 }
@@ -369,15 +369,21 @@ assert(
   'the default must be icon-only',
 );
 assert(
+  client.includes('.taskhive-codesys-action.is-label-expanded{width:auto;padding:0 6px}') &&
+    client.includes('applyActionLabelExpansion') &&
+    client.includes("classList.toggle('is-label-expanded'"),
+  'the narrow tier must expand labels one by one from the left (progressive disclosure), not all-or-nothing',
+);
+assert(
   client.includes('.taskhive-codesys-action:has(.taskhive-codesys-action-label){width:auto;padding:0 6px}') &&
     client.includes('.taskhive-codesys-action:has(.taskhive-codesys-action-label) .taskhive-codesys-action-icon{display:none}'),
   'a wide container must expand every labelled action into text',
 );
 // Icon-only buttons have no accessible text, so every one of them needs an aria-label.
 // 「扫描设备」的 aria-label 会随绑定状态变（绑定后读作"已绑定 X，点此重新扫描"），
-// 所以它单独计一次；其余 15 个仍是固定文案。
+// 所以它单独计一次；其余 14 个仍是固定文案。
 const actionCount = (client.match(/taskhive-codesys-action taskhive-codesys-action-(?:icononly|text)/g) || []).length;
-const actionLabels = (client.match(/'aria-label': '(?:刷新当前工程|选择 \.project 文件|一键回退到绑定基线|AI 审核当前打开的代码对象|离线编译当前工程（Shift 点击为全量重建）|断开 PLC 连接|下载到 PLC|在线修改|启动应用|停止应用|复位设备（需确认词）|在线写变量（需确认词）|强制变量（需确认词）|取消全部强制)'/g) || []).length;
+const actionLabels = (client.match(/'aria-label': '(?:刷新当前工程|选择 \.project 文件|一键回退到绑定基线|AI 审核当前打开的代码对象|离线编译当前工程（默认全量重建；Shift 点击为增量 build）|断开 PLC 连接|下载到 PLC|启动应用|停止应用|复位设备（需确认词）|在线写变量（需确认词）|强制变量（需确认词）|取消全部强制)'/g) || []).length;
 // 两个入口的 aria-label 会随状态变，所以各单独计一次：
 //   · 「扫描设备」绑定后读作"已绑定 X，点此重新扫描"；
 //   · 「登录」未绑定时读作"需先绑定设备"（T107：绑定是登录的前置条件）。
@@ -385,8 +391,8 @@ const scanAriaLabels = (client.match(/'aria-label': onlineBound \? `已绑定 \$
 const loginAriaLabels = (client.match(/'aria-label': onlineBound \? '登录到 PLC（只连接，不下载）' : '登录到 PLC（需先绑定设备）'/g) || []).length;
 const statefulLabels = scanAriaLabels + loginAriaLabels;
 assert(
-  actionCount === 16 && actionLabels + statefulLabels === 16,
-  `each of the 16 header actions needs its own aria-label (buttons ${actionCount}, labels ${actionLabels + statefulLabels})`,
+  actionCount === 15 && actionLabels + statefulLabels === 15,
+  `each of the 15 header actions needs its own aria-label (buttons ${actionCount}, labels ${actionLabels + statefulLabels})`,
 );
 assert(
   client.includes('function codesysActionIcon(id)') &&
@@ -417,7 +423,7 @@ assert(
 );
 // The desktop diagnostic read button textContent, which is empty for icon-only
 // buttons; it must read aria-label/title instead or it silently loses them.
-const main = fs.readFileSync(path.resolve(__dirname, '../app/main.js'), 'utf8');
+const main = fs.readFileSync(path.resolve(__dirname, '../app/smoke/probes.js'), 'utf8');
 assert(
   main.includes("node.getAttribute('aria-label') || ''"),
   'the desktop pathButtons diagnostic must read aria-label so icon-only buttons stay visible to it',
@@ -573,7 +579,7 @@ assert(
 // tests/codesys-workbench-write-drawer-contract.js 真跑组件来钉。
 assert(
   client.includes("writeDrawerNeeded ? h('section', {") &&
-    client.includes('const writeDrawerNeeded = effectiveChanges.length > 0 || writeInFlight || onlineWriteFrozen || writeLastFailed || writeCompileFailed'),
+    client.includes('const writeDrawerNeeded = effectiveChanges.length > 0 || writeInFlight || writeLastFailed || writeCompileFailed'),
   'the write row must be conditionally rendered: absent while idle, present only when something needs saying',
 );
 assert(
@@ -657,7 +663,7 @@ assert(
 // 用户要求：1/2/3（登录 / 断开 / 下载）三个按键**不得因状态而不渲染**，只置灰。
 assert(
   !client.includes("onlineConnected ? null : h('button', {\n              className: 'taskhive-codesys-action taskhive-codesys-action-icononly', type: 'button',\n              title: onlineConnected") &&
-    client.includes("disabled: onlineBusy || busy || !onlineReady || onlineConnected") &&
+    client.includes("disabled: onlineBusy || busy || onlineConnected") &&
     client.includes("disabled: onlineBusy || !onlineConnected") &&
     client.includes("disabled: onlineBusy || busy || !onlineConnected"),
   'login / logout / download must always render and only disable themselves',
@@ -675,17 +681,17 @@ assert(
   'the scan button must open the bottom scan panel',
 );
 // 只有 debug / 断点 / 单步这三项（本版本 ScriptEngine 没有任何 API）不得有控件；
-// 其余 9 项都已按用户要求实现并放进第一行。
+// 「在线修改」已按用户裁决删除，其余在线控制都在第一行。
 assert(
   !client.includes("'data-codesys-online-debug'") && !client.includes("'data-codesys-online-breakpoint'") &&
     !client.includes("'data-codesys-online-step'"),
   'debug / breakpoint / step must have no control at all (no API exists in this ScriptEngine version)',
 );
 assert(
-  ["'data-codesys-online-change'", "'data-codesys-online-start'", "'data-codesys-online-stop'",
+  ["'data-codesys-online-start'", "'data-codesys-online-stop'",
     "'data-codesys-online-reset'", "'data-codesys-online-write'", "'data-codesys-online-force'",
     "'data-codesys-online-unforce'"].every((marker) => client.includes(marker)),
-  'all nine implementable online capabilities must have a control',
+  'all implementable online capabilities except the removed online-change must have a control',
 );
 
 process.stdout.write(`codesys workbench compact-layout contract tests passed\nheader first row: 全图标 ${Math.round(iconRowPx)}px（一行下限）· 全文字 ${textRowCeil}px（实测）· 展开阈值 ${expandMinPx}px（余量 ${expandMarginPx}px）\n`);

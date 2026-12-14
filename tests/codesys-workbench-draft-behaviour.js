@@ -80,12 +80,14 @@ async function main () {
   // ── the user edits PLC_PRG ────────────────────────────────────────────────
   driver.typeInEditor('declaration', EDITED_DECLARATION)
   driver.typeInEditor('implementation', EDITED_IMPLEMENTATION)
+  await driver.settle()
   assert.strictEqual(driver.editorValue('declaration'), EDITED_DECLARATION)
   assert.strictEqual(driver.treeChangeState('PLC_PRG'), 'manual',
     'an object that differs from disk must be marked as a pending manual change')
 
   // ── switch to another object ──────────────────────────────────────────────
   driver.clickTreeRow('GVL_Data')
+  await driver.settle()
   assert.strictEqual(driver.editorValue('declaration'), GVL_DECLARATION,
     'selecting another object must load that object text, not the previous draft')
   assert.deepStrictEqual(driver.editorSections(), ['declaration'],
@@ -97,6 +99,7 @@ async function main () {
 
   // ── and back: the draft must be there ─────────────────────────────────────
   driver.clickTreeRow('PLC_PRG')
+  await driver.settle()
   assert.strictEqual(driver.editorValue('declaration'), EDITED_DECLARATION,
     'switching back must restore the unsaved draft, not the text from disk')
   assert.strictEqual(driver.editorValue('implementation'), EDITED_IMPLEMENTATION,
@@ -106,9 +109,11 @@ async function main () {
   // A second round trip must not lose it either (the first switch is the one
   // that stores the draft; a later one must read it back, not consume it).
   driver.clickTreeRow('GVL_Data')
+  await driver.settle()
   assert.strictEqual(driver.editorValue('declaration'), GVL_DECLARATION,
     'the untouched object must still show its own text on a later visit')
   driver.clickTreeRow('PLC_PRG')
+  await driver.settle()
   assert.strictEqual(driver.editorValue('declaration'), EDITED_DECLARATION,
     'the draft must still be there after a second switch away and back')
   assert.strictEqual(driver.editorValue('implementation'), EDITED_IMPLEMENTATION)
@@ -118,10 +123,12 @@ async function main () {
   // stored draft that would be restored on the next visit) must clear.
   driver.typeInEditor('declaration', PLC_DECLARATION)
   driver.typeInEditor('implementation', PLC_IMPLEMENTATION)
+  await driver.settle()
   assert.strictEqual(driver.treeChangeState('PLC_PRG'), '',
     'reverting the text to the disk content must clear the pending change')
   driver.clickTreeRow('GVL_Data')
   driver.clickTreeRow('PLC_PRG')
+  await driver.settle()
   assert.strictEqual(driver.editorValue('declaration'), PLC_DECLARATION,
     'a reverted draft must not spring back on the next visit')
   assert.strictEqual(driver.editorValue('implementation'), PLC_IMPLEMENTATION)

@@ -272,8 +272,17 @@ assert(
   'the workbench header must carry a standalone compile control',
 );
 assert(
-  client.includes("void runCompile(event?.shiftKey ? 'rebuild' : 'build')"),
-  'the compile control must default to the incremental build and use Shift+click for a full rebuild',
+  client.includes("void runCompile(event?.shiftKey ? 'build' : 'rebuild')"),
+  'the compile control must default to the full rebuild (parseable summary) and use Shift+click for an incremental quick check',
+);
+assert(
+  client.includes("const runCompile = async (mode = 'rebuild') => {"),
+  'runCompile must default to rebuild so any call without an explicit mode is a full rebuild',
+);
+assert(
+  client.includes('写盘后没有可解析的编译结果，已自动触发全量重建')
+    && client.includes("setTimeout(() => { void runCompile('rebuild') }, 0)"),
+  'a write whose response carries no compile evidence must auto-trigger a full rebuild instead of settling on 未知',
 );
 assert(
   client.includes('const result = await run(mode, { jobId })'),

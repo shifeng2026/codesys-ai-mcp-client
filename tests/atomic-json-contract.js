@@ -157,9 +157,9 @@ test('DirectoryStore with a damaged file and no backup reports rather than silen
   const reported = [];
   const store = new DirectoryStore(root, root, { onProblem: (m) => reported.push(m) });
   const value = store.read();
-  // 7, not 8: the built-in 「专家目录」 default was removed with the experts layer
-  // (app/directory-store.js), so the shipped default list is now 7 entries.
-  assert.strictEqual(value.entries.length, 7, 'the built-in defaults are still returned so the app can start');
+  // The shipped list is exactly the three built-in repositories after the
+  // models/workspaces/profiles entries were retired.
+  assert.strictEqual(value.entries.length, 3, 'the built-in defaults are still returned so the app can start');
   assert.strictEqual(reported.length >= 1, true, 'but the damage is reported, not hidden');
   assert.ok(fs.readdirSync(path.join(root, 'profiles')).some((n) => n.includes('.corrupt-')), 'the damaged file is quarantined');
 });

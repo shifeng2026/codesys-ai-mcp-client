@@ -56,49 +56,31 @@ assert(/provider:\s*spawn/.test(preset), 'a spawn-backend delegate must exist');
 assert(/provider:\s*fork/.test(preset), 'a fork-backend delegate must exist');
 assert(/toolName:\s*subagent\b/.test(preset), 'the spawn delegate must be the `subagent` tool');
 assert(/toolName:\s*subagent_fork/.test(preset), 'the fork delegate must be `subagent_fork`');
-assert(/modelSelectionSettings:\s*true/.test(preset), 'per-subagent provider/model selection must be enabled; this is what makes dispatch multi-model');
-assert(/backgroundMode:\s*continuable/.test(preset), 'delegation must stay continuable so children can be messaged');
+assert(/modelSelection:\s*true/.test(preset), 'per-subagent provider/model selection must be enabled; this is what makes dispatch multi-model');
+assert(/modelDiscovery:\s*true/.test(preset), '0.2.2 exposes live model discovery for per-subagent selection');
+assert(!/backgroundMode:\s*continuable/.test(preset), '0.2.2 removed the static backgroundMode knob (subagent control is always available)');
 assert(/dsh-tool-subagent-control/.test(preset), 'the continuable-subagent control tools must be mounted');
-assert(/list-agents/.test(preset), 'the list-agents tool must be mounted');
+assert(!/list-agents/.test(preset), '0.2.2 removed the standalone list-agents tool (agent listing moved into the native subagent control surface)');
 
-// ── 2. The optional CLI subagent backends stay disabled ────────────────────
-// They refuse `agentOptions`, so they could not honour a per-child model route.
-for (const provider of ['codex', 'claude-code']) {
-  const block = preset.slice(preset.indexOf(`provider: ${provider}`) - 200, preset.indexOf(`provider: ${provider}`) + 400);
-  assert(preset.includes(`provider: ${provider}`), `the ${provider} subagent provider must be declared (as an opt-in)`);
-  assert(/disabled:\s*true/.test(block), `the ${provider} subagent provider must stay disabled: it refuses per-child model routing`);
-}
-
+// ── 2. 0.2.2 ships only the native spawn/fork subagent providers ──────────
+// The optional CLI subagent backends (codex / claude-code) were removed from
+// the upstream preset in the 0.2.2 line; a future addition must be reviewed
+// against per-child model routing before it is wired in.
+assert(!/provider:\s*codex\b/.test(preset), 'the 0.2.2 preset must not declare a codex subagent provider');
+assert(!/provider:\s*claude-code\b/.test(preset), 'the 0.2.2 preset must not declare a claude-code subagent provider');
 // ── 3. TaskHive must not shadow or disable the native path ────────────────
 const main = read(join('app', 'main.js'));
-const patchStart = main.indexOf('const patch = `# TaskHive1.0 model route');
+const patchStart = main.indexOf('const patch = `# TaskHive DSH patch');
 assert(patchStart !== -1, 'the generated DSH patch must be present');
 const patchTemplate = main.slice(patchStart, main.indexOf('fs.writeFileSync(patchPath', patchStart));
 assert(!/subagent|delegation/.test(patchTemplate), 'the generated patch must not disable or re-route the native delegation group');
-assert(/agent-default-model/.test(patchTemplate), 'the patch still owns the default model route');
-// The only entries TaskHive disables are the ones it replaces. The template
-// literal escapes its newlines, so match a literal `\n` as well as a real one.
+// 模型接入已收敛到 DSH 原生「模型」页：provider/API Key/默认模型都在 settings.yaml
+// 与原生凭据里，patch 如果继续写 route 或禁用原生 provider，就会每次启动把它们覆盖掉。
+assert(!/agent-default-model/.test(patchTemplate), 'the patch must not own the default model route anymore; the native models page does');
+assert(!/llm-deepseek/.test(patchTemplate), 'the native DeepSeek provider must stay enabled (no `llm-deepseek: disabled`)');
+// The template literal escapes its newlines, so match a literal `\n` as well as a real one.
 const disabledIds = [...patchTemplate.matchAll(/- id:\s*([\w.-]+)(?:\\n|\s*\n)\s*disabled:\s*true/g)].map((match) => match[1]).sort();
-assert.deepStrictEqual(disabledIds, ['llm-deepseek', 'web-search-deepseek'], `only the superseded DeepSeek plugin rows may be disabled, got ${JSON.stringify(disabledIds)}`);
-
-// ── 4. Multi-model dispatch needs routable models to exist ────────────────
-// A child can only be routed to a provider/model that is registered and
-// visible, so the catalog must declare and expose more than one route.
-const catalog = JSON.parse(read(join('profiles', 'model-catalog.json')));
-const visibleRoutes = [];
-for (const provider of catalog.providers) {
-  for (const modelId of provider.models || []) {
-    if (catalog.visibility[`${provider.id}::${modelId}`] !== false) visibleRoutes.push(`${provider.id}/${modelId}`);
-  }
-}
-assert(visibleRoutes.length >= 2, 'at least two visible routes are required for multi-model dispatch to be meaningful');
-assert(visibleRoutes.some((route) => route.startsWith('codex-cli/')), 'the Codex CLI route must be visible');
-assert(visibleRoutes.some((route) => route.startsWith('claude-code/')), 'the Claude route must be visible');
-
-// ── 5. A visibility change must actually reach the running Harness ────────
-// Otherwise the model never appears in the composer and cannot be routed to.
-assert(main.includes('function scheduleModelCatalogRefresh('), 'the catalog refresh helper must exist');
-assert(/scheduleModelCatalogRefresh\(\)/.test(main.slice(registrationIndex(main, 'models:set-visible'))), 'toggling visibility must refresh the Harness model registry');
+assert.deepStrictEqual(disabledIds, ['web-search-deepseek'], `only the unused DeepSeek web-search row may be disabled, got ${JSON.stringify(disabledIds)}`);
 
 // ── 6. TaskHive ships no orchestration layer of its own ───────────────────
 // The 专家团队 (experts) layer was deleted outright: TaskHive now relies on the

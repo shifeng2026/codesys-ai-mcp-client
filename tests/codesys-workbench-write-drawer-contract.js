@@ -255,31 +255,21 @@ async function proposalHandleToggles () {
   driver.unmount()
 }
 
-// ── ④ 在线已冻结 ⇒ 把手文案含「在线已冻结」，且**不自动展开**（T217）────────────
+// ── ④ 在线已冻结但无待写入内容 ⇒ 不显示写入抽屉（用户口径：登录后不要一直显示）──
 async function frozenHandleStaysCollapsed () {
   const { driver, calls } = createDriver({ onlineStatus: onlineStatus({ isLoggedIn: true, loginMode: 'keep' }) })
   await driver.settle()
 
-  const frozenHandle = handle(driver)
-  assert(frozenHandle, '已登录（冻结）时那一行必须出现 —— 冻结原因与出路不许沉默')
-  assert.strictEqual(stateWord(driver), '在线已冻结', '把手文案必须含「在线已冻结」')
-  assert.strictEqual(frozenHandle.props['aria-expanded'], 'false', '冻结也绝不自动展开')
-  assert.strictEqual(drawerBody(driver).props.hidden, true, '冻结时细节默认不可见')
-  // 同一行原因 + 禁用（既有 T217 行为一字未改）。
-  assert.strictEqual(reasonNode(driver) ? textOf(reasonNode(driver)) : null, FROZEN_DETAIL,
-    '冻结时那一行必须带着唯一一行原因与出路')
-  assert.strictEqual(confirmNode(driver).props.disabled, true, '「确认写入」在冻结时必须禁用')
-  assert.strictEqual(confirmNode(driver).props['data-codesys-write-frozen'], 'true', '并且如实暴露冻结态')
-  assert.strictEqual(frozenHandle.props['aria-expanded'], 'false', '渲染若干轮之后仍然不许自己展开')
-
-  frozenHandle.props.onClick()
-  await driver.settle()
-  const frozenDetails = drawerText(driver)
-  assert(frozenDetails.includes('冻结原因') && frozenDetails.includes('退出登录'),
-    `展开后必须能看到冻结原因与出路（实际：${JSON.stringify(frozenDetails)}）`)
-  assert.strictEqual(mutatingActions(calls).length, 0, '冻结这一行上不许出现任何 MUTATING')
-  console.log('[自测④] 冻结 ⇒ 把手「在线已冻结」+ aria-expanded=false + 细节 hidden=true（不自动展开）·'
-    + ` 同一行原因=${JSON.stringify(FROZEN_DETAIL)} · 「确认写入」disabled=true · 展开后可见「冻结原因」与出路 · MUTATING 0 ✓`)
+  assert.strictEqual(row(driver), null, '登录后无待写入：写入行不出现（不再常驻显示）')
+  assert.strictEqual(handle(driver), null, '登录后无待写入：没有把手')
+  assert.strictEqual(stateWordNode(driver), null, '登录后无待写入：没有写入状态词')
+  assert.strictEqual(confirmNode(driver), null, '登录后无待写入：没有「确认写入」')
+  const text = wholeText(driver)
+  assert(text.includes('在线冻结') && text.includes('退出登录'),
+    '冻结原因与出路仍由编辑栏/状态行说明，不能沉默')
+  assert.strictEqual(mutatingActions(calls).length, 0, '冻结这一屏上不许出现任何 MUTATING')
+  console.log('[自测④] 已登录且无待写入 ⇒ 写入抽屉/把手/确认写入都不存在；'
+    + '编辑栏仍说明「在线冻结 + 退出登录」· MUTATING 0 ✓')
   driver.unmount()
 }
 
@@ -304,6 +294,12 @@ async function writingHandle () {
 
   release()
   await driver.settle()
+  // 写入成功后的清理是异步链（引擎回执 → setProposal(null) → 重渲染）；settle 只保证
+  // 当前这一拍落地，因此明确等“有待确认内容”被消费，而不是假定一次 flush 就完成。
+  for (let i = 0; i < 40 && row(driver); i += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+    await driver.settle()
+  }
   const during = calls.slice(ipcBefore).map((call) => call.action)
   assert(during.includes('apply-and-build'), '确认写入那一趟必须真的走既有的 apply-and-build')
   assert.strictEqual(row(driver), null, '写完之后回到空闲 ⇒ 那一行自动消失（提案件已消费）')
@@ -346,18 +342,21 @@ async function writeFailureHandle () {
 // ── ⑤c 上次编译失败 ⇒ 出现 + 可展开见计数（既有「编译输出」行不回归）────────────
 async function compileFailureHandle () {
   const objects = JSON.parse(JSON.stringify(OBJECTS))
+  const buildFailure = async () => ({
+    status: 'complete',
+    payload: {
+      messages: [{ severity: 'error', text: '模拟编译错误 C0032：未定义的标识符' }],
+      errorCount: 1,
+      warningCount: 0,
+      summaryErrorCount: 1,
+      summaryWarningCount: 0,
+      compileSummary: '1错误,0警告',
+    },
+  })
   const stub = engineStub(objects, {
-    build: async () => ({
-      status: 'complete',
-      payload: {
-        messages: [{ severity: 'error', text: '模拟编译错误 C0032：未定义的标识符' }],
-        errorCount: 1,
-        warningCount: 0,
-        summaryErrorCount: 1,
-        summaryWarningCount: 0,
-        compileSummary: '1错误,0警告',
-      },
-    }),
+    // 默认「编译」走全量 rebuild；只桩 build 的话测试点到的其实是默认空结果。
+    build: buildFailure,
+    rebuild: buildFailure,
   })
   const { driver, calls } = createDriver({ stub })
   await driver.settle()
@@ -365,6 +364,12 @@ async function compileFailureHandle () {
   assert(compileButton, '顶栏「编译」入口必须还在')
   compileButton.props.onClick({})
   await driver.settle()
+  // 编译动作同样是异步链（run → 记录 compileReport → 重渲染）；等那一行出现，
+  // 不假定一次 settle 就完成。
+  for (let i = 0; i < 40 && !handle(driver); i += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+    await driver.settle()
+  }
 
   assert.strictEqual(stateWord(driver), '上次编译失败', '编译失败同样必须让那一行出现，并说明是编译失败')
   assert(handle(driver).props['aria-expanded'], 'false', '编译失败也不自动展开')
